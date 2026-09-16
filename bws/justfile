@@ -1,0 +1,3 @@
+# Build the browser package
+build:
+  nix build ..#chrome
