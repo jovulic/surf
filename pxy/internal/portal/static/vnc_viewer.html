@@ -1,0 +1,83 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>VNC Desktop Viewer</title>
+    <style>
+      body {
+        margin: 0;
+        background: #0f172a;
+        color: #e2e8f0;
+        font-family: system-ui, -apple-system, sans-serif;
+        height: 100vh;
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
+      }
+      .header {
+        background: #1e293b;
+        padding: 12px 24px;
+        border-bottom: 1px solid #334155;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+      }
+      h1 {
+        margin: 0;
+        font-size: 16px;
+        color: #f8fafc;
+      }
+      .screen {
+        flex: 1;
+        position: relative;
+        background: #000;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+      }
+      #vnc-target {
+        width: 100%;
+        height: 100%;
+      }
+      #log {
+        background: rgba(0, 0, 0, 0.8);
+        color: #10b981;
+        font-family: monospace;
+        font-size: 11px;
+        padding: 8px 16px;
+        position: absolute;
+        bottom: 0;
+        left: 0;
+        right: 0;
+        pointer-events: none;
+        max-height: 60px;
+        overflow-y: auto;
+      }
+      .placeholder {
+        color: #94a3b8;
+        font-size: 18px;
+        text-align: center;
+        padding-top: 15%;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="header">
+      <h1 id="title">Desktop View (VNC) - Connecting...</h1>
+      <span style="color: #94a3b8; font-size: 13px;">Full-desktop remote verification powered by WayVNC</span>
+    </div>
+    <div class="screen">
+      <div id="vnc-target">
+        <div class="placeholder">Initializing noVNC desktop viewer...</div>
+      </div>
+    </div>
+    <div id="log">Log: Preparing noVNC RFB client...</div>
+
+    <!-- Import noVNC client module directly -->
+    <script type="module">
+      import RFB from 'https://cdn.jsdelivr.net/npm/@novnc/novnc@1.5.0/core/rfb.js';
+      window.RFB = RFB; // Make available globally for vnc_viewer.js
+    </script>
+    <script src="/portal/static/vnc_viewer.js"></script>
+  </body>
+</html>
