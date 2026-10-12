@@ -193,41 +193,58 @@ surf/
 The root `justfile` acts as a generic dispatcher delegating recipes down into subsystem directories, maintaining total encapsulation:
 
 ```justfile
-# Modules for delegating to child directories
-mod bws
-mod img
-mod pxy
-mod tst
+mod bws "bws/justfile"
+mod img "img/justfile"
+mod pxy "pxy/justfile"
+mod tst "tst/justfile"
 
 # Run the full containerized browser operational environment on port 8080.
 run:
-  @just img run
+    just img run
 
-# Get an interactive debugging shell inside the container.
+# Launch an interactive debugging shell inside the container.
 shell:
-  @just img shell
+    just img shell
 
 # Build the container streamable image.
 build:
-  @just img build
+    just img build
 
 # Push the container image to the registry.
 push:
-  @just img push
+    just img push
+
+# Run unit tests across all packages.
+test *args="":
+    just pxy test {{args}}
 
 # Run all container integration tests (CIT).
-cit:
-  @just tst test
+cit suite="all":
+    just tst test {{suite}}
 
-# Run linters across all modules.
-lint:
-  @just pxy lint
-  @just tst lint
+# Run linters and static checks across all modules.
+check:
+    just bws check
+    just img check
+    just pxy check
+    just tst check
+
+alias lint := check
 
 # Format all source files across the repository.
-fmt:
-  @just pxy fmt
-  @just tst fmt
+format:
+    just bws format
+    just img format
+    just pxy format
+    just tst format
+
+alias fmt := format
+
+# Clean build artifacts across all modules.
+clean:
+    just bws clean
+    just img clean
+    just pxy clean
 ```
 
 Child modules can also be targeted directly:
@@ -235,6 +252,7 @@ Child modules can also be targeted directly:
 - `just pxy test` — Executes Go unit tests across all proxy packages.
 - `just pxy generate` — Re-runs Google Wire dependency injection code generation.
 - `just img build` — Evaluates and streams the Nix container derivation.
+- `just tst test core` — Runs only the core CIT verification suite.
 
 ---
 

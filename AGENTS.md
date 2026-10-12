@@ -79,10 +79,14 @@ surf/
   - `just build` — Build the streamable container image.
   - `just cit` — Run all container integration tests (CIT).
   - `just shell` — Launch an interactive debugging shell inside the container.
-  - `just lint` — Run linters across Go modules (`golangci-lint`).
-  - `just fmt` — Format Go source files (`go fmt`).
-  - `just pxy <recipe>` — Delegate commands (e.g. `dev`, `test`, `generate`) to the proxy.
-  - `just img <recipe>` — Delegate commands (e.g. `run`, `build`, `push`) to the container image.
+  - `just test` — Run unit tests in the proxy.
+  - `just check` (or `just lint`) — Run linters and format checks across all modules.
+  - `just format` (or `just fmt`) — Format source files across all modules.
+  - `just clean` — Clean build artifacts across all modules.
+  - `just pxy <recipe>` — Delegate commands (e.g. `build`, `dev`, `test`, `generate`, `check`, `format`, `clean`) to the proxy.
+  - `just img <recipe>` — Delegate commands (e.g. `run`, `build`, `push`, `shell`, `check`, `format`, `clean`) to the container image.
+  - `just bws <recipe>` — Delegate commands (e.g. `build`, `check`, `format`, `clean`) to the browser derivation.
+  - `just tst <recipe>` — Delegate commands (e.g. `test`, `check`, `format`) to integration testing.
 - **Local-First Documentation & Symbol Lookup:** To optimize context, prioritize local tooling (local file-system symbol searches using `grep_search`, `glob`, and `read_file`) to inspect Go structs, Nix derivations, and module interfaces over external web searches.
 - **Empirical Verification Mandate:** Static checks alone are insufficient. When updating proxy routing, session lifecycles, or container definitions, run unit tests (`just pxy test`) or integration suites (`just cit`) to confirm behavioral correctness.
 
