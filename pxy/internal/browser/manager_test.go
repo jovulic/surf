@@ -22,9 +22,6 @@ func TestBrowserManager_Lifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to create browser instance: %v", err)
 	}
-	if inst == nil {
-		t.Fatal("expected non-nil browser instance")
-	}
 	if inst.RefCount != 1 {
 		t.Errorf("expected RefCount to be 1, got %d", inst.RefCount)
 	}

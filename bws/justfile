@@ -1,3 +1,19 @@
-# Build the browser package
+# Build the browser package.
 build:
-  nix build ..#chrome
+    nix build ..#chrome
+
+# Check Nix syntax and formatting.
+check:
+    nixfmt --check default.nix chrome/default.nix
+
+alias lint := check
+
+# Format Nix expressions.
+format:
+    nixfmt default.nix chrome/default.nix
+
+alias fmt := format
+
+# Clean build artifacts.
+clean:
+    rm -rf result
