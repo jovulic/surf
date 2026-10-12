@@ -1,0 +1,18 @@
+{
+  "log": {
+    "level": "DEBUG",
+    "format": "TEXT"
+  },
+  "service": {
+    "bindAddress": ":8080",
+    "browser": "CHROME",
+    "secret": "sk_secret",
+    "headless": true
+  },
+  "desktop": {
+    "enableCapture": true,
+    "method": "mock",
+    "captureOutput": "",
+    "enableInput": true
+  }
+}

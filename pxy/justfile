@@ -1,0 +1,35 @@
+# Run the proxy locally
+run:
+  go run -ldflags "-X 'main.Version=local'" . start --config ./config.json
+
+# Run unit tests
+test:
+  go test ./...
+
+# Generate go files
+generate:
+  go generate ./...
+
+# Build the proxy binary
+build:
+  go build
+
+# Lint the go source
+lint:
+  if command -v golangci-lint >/dev/null; then \
+    golangci-lint run; \
+  else \
+    echo "golangci-lint not found. skip lint."; \
+  fi
+
+# Run the proxy locally (alias for run)
+dev:
+  go run -ldflags "-X 'main.Version=local'" . start --config ./config.json
+
+# Test capture logic
+capture_test:
+  gst-launch-1.0 videotestsrc is-live=true ! videoconvert ! x264enc tune=zerolatency bitrate=1000 key-int-max=30 ! rtph264pay config-interval=1 pt=96 ! udpsink host=127.0.0.1 port=5004
+
+# Format the go source
+fmt:
+  go fmt ./...
