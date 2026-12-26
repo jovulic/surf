@@ -770,3 +770,257 @@ func TestServiceDefaultsAndOverrides(t *testing.T) {
 		}
 	})
 }
+
+func TestV1BrowserAndProfileAPI(t *testing.T) {
+	argvFile := installFakeChromium(t)
+	profilesDir := t.TempDir()
+
+	var conf config.Config
+	conf.Service.Headless = true
+	conf.Service.ProxyServer = "http://default.example:8080"
+	conf.Service.ProfilesDir = profilesDir
+
+	bm := browser.NewBrowserManager(profilesDir)
+	port := portal.NewPortal(conf)
+	svc := service.NewService(bm, port, conf)
+
+	router := gin.New()
+	service.RegisterRoutes(router, svc, conf)
+	srv := httptest.NewServer(service.NewRewriteWrapper(router.Handler()))
+	defer func() {
+		bm.ShutdownAll(context.Background())
+		srv.Close()
+	}()
+	wsBase := "ws" + strings.TrimPrefix(srv.URL, "http")
+
+	t.Run("POST create, empty body, pin existing, GET, DELETE 404, HX-Request JSON", func(t *testing.T) {
+		// Create pinned Session via POST /v1/browsers with HX-Request (must still return JSON).
+		req, _ := http.NewRequest(http.MethodPost, srv.URL+"/v1/browsers", strings.NewReader(`{"id":"job-42","profile_id":"work","headless":true}`))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("HX-Request", "true")
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatalf("POST /v1/browsers: %v", err)
+		}
+		defer func() { _ = resp.Body.Close() }()
+		if resp.StatusCode != http.StatusCreated {
+			t.Fatalf("status = %d, want 201", resp.StatusCode)
+		}
+		if got := resp.Header.Get("X-Session-ID"); got != "job-42" {
+			t.Errorf("X-Session-ID = %q, want job-42", got)
+		}
+		if ct := resp.Header.Get("Content-Type"); !strings.Contains(ct, "application/json") {
+			t.Errorf("Content-Type = %q, want application/json", ct)
+		}
+		var res map[string]any
+		if err := json.NewDecoder(resp.Body).Decode(&res); err != nil {
+			t.Fatalf("decode POST response: %v", err)
+		}
+		if res["name"] != "browsers/job-42" || res["id"] != "job-42" || res["profile_id"] != "work" || res["headless"] != true {
+			t.Errorf("unexpected POST resource: %+v", res)
+		}
+
+		// Pinning existing compatible Session returns 200.
+		resp2, err := http.Post(srv.URL+"/v1/browsers", "application/json", strings.NewReader(`{"id":"job-42"}`))
+		if err != nil {
+			t.Fatalf("POST pin existing: %v", err)
+		}
+		_ = resp2.Body.Close()
+		if resp2.StatusCode != http.StatusOK {
+			t.Errorf("re-pin status = %d, want 200", resp2.StatusCode)
+		}
+
+		// Mismatched attach returns 409 Conflict.
+		respConflict, err := http.Post(srv.URL+"/v1/browsers", "application/json", strings.NewReader(`{"id":"job-42","headless":false}`))
+		if err != nil {
+			t.Fatalf("POST conflict: %v", err)
+		}
+		_ = respConflict.Body.Close()
+		if respConflict.StatusCode != http.StatusConflict {
+			t.Errorf("mismatch status = %d, want 409", respConflict.StatusCode)
+		}
+
+		// :vnc on running headless Session returns 409 Conflict.
+		respVnc, err := http.Get(srv.URL + "/v1/browsers/job-42:vnc")
+		if err != nil {
+			t.Fatalf("GET :vnc on headless: %v", err)
+		}
+		_ = respVnc.Body.Close()
+		if respVnc.StatusCode != http.StatusConflict {
+			t.Errorf(":vnc on headless status = %d, want 409", respVnc.StatusCode)
+		}
+
+		// GET /v1/browsers/job-42 returns 200 JSON.
+		respGet, err := http.Get(srv.URL + "/v1/browsers/job-42")
+		if err != nil {
+			t.Fatalf("GET job-42: %v", err)
+		}
+		defer func() { _ = respGet.Body.Close() }()
+		if respGet.StatusCode != http.StatusOK {
+			t.Fatalf("GET status = %d, want 200", respGet.StatusCode)
+		}
+
+		// DELETE /v1/profiles/work while job-42 is active returns 409.
+		reqDelProf, _ := http.NewRequest(http.MethodDelete, srv.URL+"/v1/profiles/work", nil)
+		respDelProf, err := http.DefaultClient.Do(reqDelProf)
+		if err != nil {
+			t.Fatalf("DELETE profile in use: %v", err)
+		}
+		_ = respDelProf.Body.Close()
+		if respDelProf.StatusCode != http.StatusConflict {
+			t.Errorf("DELETE active profile status = %d, want 409", respDelProf.StatusCode)
+		}
+
+		// DELETE /v1/browsers/job-42 ignores ?id= and returns JSON even with HX-Request.
+		reqDel, _ := http.NewRequest(http.MethodDelete, srv.URL+"/v1/browsers/job-42?id=wrong-id", nil)
+		reqDel.Header.Set("HX-Request", "true")
+		respDel, err := http.DefaultClient.Do(reqDel)
+		if err != nil {
+			t.Fatalf("DELETE job-42: %v", err)
+		}
+		defer func() { _ = respDel.Body.Close() }()
+		if respDel.StatusCode != http.StatusOK {
+			t.Fatalf("DELETE status = %d, want 200", respDel.StatusCode)
+		}
+		if ct := respDel.Header.Get("Content-Type"); !strings.Contains(ct, "application/json") {
+			t.Errorf("DELETE Content-Type = %q, want application/json", ct)
+		}
+
+		// Repeating DELETE /v1/browsers/job-42 and GET returns 404.
+		reqDel2, _ := http.NewRequest(http.MethodDelete, srv.URL+"/v1/browsers/job-42", nil)
+		respDel2, err := http.DefaultClient.Do(reqDel2)
+		if err != nil {
+			t.Fatalf("second DELETE job-42: %v", err)
+		}
+		_ = respDel2.Body.Close()
+		if respDel2.StatusCode != http.StatusNotFound {
+			t.Errorf("second DELETE status = %d, want 404", respDel2.StatusCode)
+		}
+		respGet2, err := http.Get(srv.URL + "/v1/browsers/job-42")
+		if err != nil {
+			t.Fatalf("GET deleted job-42: %v", err)
+		}
+		_ = respGet2.Body.Close()
+		if respGet2.StatusCode != http.StatusNotFound {
+			t.Errorf("GET deleted status = %d, want 404", respGet2.StatusCode)
+		}
+
+		// DELETE /v1/profiles/work now succeeds (200), then returns 404.
+		reqDelProf2, _ := http.NewRequest(http.MethodDelete, srv.URL+"/v1/profiles/work", nil)
+		respDelProf2, err := http.DefaultClient.Do(reqDelProf2)
+		if err != nil {
+			t.Fatalf("DELETE unused profile: %v", err)
+		}
+		_ = respDelProf2.Body.Close()
+		if respDelProf2.StatusCode != http.StatusOK {
+			t.Errorf("DELETE unused profile status = %d, want 200", respDelProf2.StatusCode)
+		}
+		reqDelProf3, _ := http.NewRequest(http.MethodDelete, srv.URL+"/v1/profiles/work", nil)
+		respDelProf3, err := http.DefaultClient.Do(reqDelProf3)
+		if err != nil {
+			t.Fatalf("DELETE missing profile: %v", err)
+		}
+		_ = respDelProf3.Body.Close()
+		if respDelProf3.StatusCode != http.StatusNotFound {
+			t.Errorf("DELETE missing profile status = %d, want 404", respDelProf3.StatusCode)
+		}
+
+		// Empty body succeeds with defaults (201).
+		respEmpty, err := http.Post(srv.URL+"/v1/browsers", "application/json", nil)
+		if err != nil {
+			t.Fatalf("POST empty body: %v", err)
+		}
+		_ = respEmpty.Body.Close()
+		if respEmpty.StatusCode != http.StatusCreated {
+			t.Errorf("empty POST status = %d, want 201", respEmpty.StatusCode)
+		}
+		_ = bm.Terminate(context.Background(), respEmpty.Header.Get("X-Session-ID"))
+
+		// Malformed JSON returns 400.
+		respBad, err := http.Post(srv.URL+"/v1/browsers", "application/json", strings.NewReader(`{bad`))
+		if err != nil {
+			t.Fatalf("POST bad json: %v", err)
+		}
+		_ = respBad.Body.Close()
+		if respBad.StatusCode != http.StatusBadRequest {
+			t.Errorf("bad JSON status = %d, want 400", respBad.StatusCode)
+		}
+
+		// Explicit empty proxy_server clears defaultProxyServer.
+		respNoProxy, err := http.Post(srv.URL+"/v1/browsers", "application/json", strings.NewReader(`{"id":"no-proxy","proxy_server":""}`))
+		if err != nil {
+			t.Fatalf("POST empty proxy: %v", err)
+		}
+		_ = respNoProxy.Body.Close()
+		if respNoProxy.StatusCode != http.StatusCreated {
+			t.Fatalf("no-proxy status = %d, want 201", respNoProxy.StatusCode)
+		}
+		for _, arg := range readFakeArgv(t, argvFile) {
+			if strings.HasPrefix(arg, "--proxy-server=") {
+				t.Errorf("expected explicit empty proxy_server to clear default, got %q", arg)
+			}
+		}
+		_ = bm.Terminate(context.Background(), "no-proxy")
+
+		// 64-char profile_id with omitted id generates valid <= 64-char ID.
+		longProf := strings.Repeat("p", 64)
+		respLong, err := http.Post(srv.URL+"/v1/browsers", "application/json", strings.NewReader(fmt.Sprintf(`{"profile_id":%q}`, longProf)))
+		if err != nil {
+			t.Fatalf("POST long profile_id: %v", err)
+		}
+		_ = respLong.Body.Close()
+		if respLong.StatusCode != http.StatusCreated {
+			t.Fatalf("long profile_id status = %d, want 201", respLong.StatusCode)
+		}
+		genID := respLong.Header.Get("X-Session-ID")
+		if len(genID) > 64 || browser.ValidateID(genID) != nil {
+			t.Errorf("generated ID %q (len %d) invalid", genID, len(genID))
+		}
+		_ = bm.Terminate(context.Background(), genID)
+
+		// POST /portal/terminate remains idempotent 200 for non-HTMX callers.
+		respTerm, err := http.Post(srv.URL+"/portal/terminate?id=does-not-exist", "application/x-www-form-urlencoded", nil)
+		if err != nil {
+			t.Fatalf("POST /portal/terminate: %v", err)
+		}
+		_ = respTerm.Body.Close()
+		if respTerm.StatusCode != http.StatusOK {
+			t.Errorf("POST /portal/terminate missing status = %d, want 200", respTerm.StatusCode)
+		}
+	})
+
+	t.Run("ID validation and extra_args ignored", func(t *testing.T) {
+		for _, badID := range []string{"a..b", ".hidden", strings.Repeat("x", 65)} {
+			resp, err := http.Get(srv.URL + "/v1/browsers/" + badID)
+			if err != nil {
+				t.Fatalf("GET bad ID %q: %v", badID, err)
+			}
+			_ = resp.Body.Close()
+			if resp.StatusCode != http.StatusBadRequest {
+				t.Errorf("GET /v1/browsers/%s status = %d, want 400", badID, resp.StatusCode)
+			}
+
+			req, _ := http.NewRequest(http.MethodDelete, srv.URL+"/v1/profiles/"+badID, nil)
+			respDel, err := http.DefaultClient.Do(req)
+			if err != nil {
+				t.Fatalf("DELETE bad profile %q: %v", badID, err)
+			}
+			_ = respDel.Body.Close()
+			if respDel.StatusCode != http.StatusBadRequest {
+				t.Errorf("DELETE /v1/profiles/%s status = %d, want 400", badID, respDel.StatusCode)
+			}
+		}
+
+		// extra_args is ignored on :connect.
+		conn, _, err := websocket.DefaultDialer.Dial(wsBase+"/v1/browsers/safe-args:connect?extra_args=--disable-web-security", nil)
+		if err != nil {
+			t.Fatalf("dial safe-args: %v", err)
+		}
+		_ = conn.Close()
+		for _, arg := range readFakeArgv(t, argvFile) {
+			if arg == "--disable-web-security" {
+				t.Error("Chromium received forbidden extra_args flag --disable-web-security")
+			}
+		}
+	})
+}

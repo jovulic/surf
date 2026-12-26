@@ -35,15 +35,18 @@ func RegisterRoutes(router *gin.Engine, h *Service, conf config.Config) {
 	authGroup.GET("/portal/sessions", h.ServeSessions)
 	authGroup.POST("/portal/launch", h.HandleLaunch)
 	authGroup.POST("/portal/terminate", h.TerminateBrowser)
-	authGroup.DELETE("/v1/browsers/:browser_id", h.TerminateBrowser)
+	authGroup.POST("/v1/browsers", h.CreateBrowser)
+	authGroup.GET("/v1/browsers", h.ListBrowsers)
+	authGroup.GET("/v1/browsers/:browser_id", h.GetBrowser)
+	authGroup.DELETE("/v1/browsers/:browser_id", h.DeleteBrowser)
 	authGroup.GET("/cdp", h.ServeCDPViewer)
 	authGroup.GET("/vnc", h.ServeVNCViewer)
 
 	// Individual API endpoints (after path rewriting).
 	authGroup.GET("/v1/browsers/:browser_id/connect", h.ConnectBrowser)
 	authGroup.GET("/v1/browsers/:browser_id/vnc", h.ConnectVNC)
-	authGroup.GET("/v1/browsers", h.ListBrowsers)
 	authGroup.GET("/v1/profiles", h.ListProfiles)
+	authGroup.DELETE("/v1/profiles/:profile_id", h.DeleteProfile)
 }
 
 // WireServer sets up the Gin engine and returns the HTTP server.

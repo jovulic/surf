@@ -5,6 +5,9 @@ window.cockpit = (function () {
   let rfb = null;
   let cdpWs = null;
   let cdpMsgId = 1;
+  let cdpSessionId = null;
+  let cdpPending = new Map();
+  let cdpCreateTried = false;
 
   function showToast(message) {
     const toast = document.getElementById("toast");
@@ -23,6 +26,10 @@ window.cockpit = (function () {
   }
 
   function cleanupStreams() {
+    cdpSessionId = null;
+    cdpPending.clear();
+    cdpCreateTried = false;
+
     if (rfb) {
       try {
         rfb.disconnect();
@@ -116,14 +123,72 @@ window.cockpit = (function () {
     }
   }
 
-  function sendCdpCommand(method, params) {
-    if (cdpWs && cdpWs.readyState === WebSocket.OPEN) {
-      cdpWs.send(JSON.stringify({
-        id: cdpMsgId++,
-        method: method,
-        params: params
-      }));
+  function sendCdpCommand(method, params, opts) {
+    const options = opts || {};
+    if (options.sessionScoped && !cdpSessionId) {
+      return;
     }
+    if (!cdpWs || cdpWs.readyState !== WebSocket.OPEN) {
+      return;
+    }
+    const id = cdpMsgId++;
+    const payload = {
+      id: id,
+      method: method,
+      params: params || {}
+    };
+    if (options.sessionScoped) {
+      payload.sessionId = cdpSessionId;
+    }
+    if (options.onReply) {
+      cdpPending.set(id, options.onReply);
+    }
+    cdpWs.send(JSON.stringify(payload));
+  }
+
+  function startPageScreencast(cdpImg) {
+    sendCdpCommand("Page.enable", {}, { sessionScoped: true });
+    sendCdpCommand("Page.startScreencast", {
+      format: "jpeg",
+      quality: 80,
+      maxWidth: 1280,
+      maxHeight: 720
+    }, { sessionScoped: true });
+    cdpImg.focus();
+  }
+
+  function attachPageTarget(targetId, cdpImg) {
+    sendCdpCommand("Target.attachToTarget", {
+      targetId: targetId,
+      flatten: true
+    }, {
+      onReply: (msg) => {
+        if (msg.error || !msg.result || !msg.result.sessionId) {
+          createAndAttachTarget(cdpImg);
+          return;
+        }
+        cdpSessionId = msg.result.sessionId;
+        showToast(`Connected to ${activeProfile}`);
+        startPageScreencast(cdpImg);
+      }
+    });
+  }
+
+  function createAndAttachTarget(cdpImg) {
+    if (cdpCreateTried) {
+      showToast(`Failed to attach page target for ${activeProfile}`);
+      return;
+    }
+    cdpCreateTried = true;
+    sendCdpCommand("Target.createTarget", { url: "about:blank" }, {
+      onReply: (msg) => {
+        if (msg.error || !msg.result || !msg.result.targetId) {
+          showToast(`Failed to create page target for ${activeProfile}`);
+          return;
+        }
+        attachPageTarget(msg.result.targetId, cdpImg);
+      }
+    });
   }
 
   function connectCDP() {
@@ -134,6 +199,9 @@ window.cockpit = (function () {
 
     vncWrapper.style.display = "none";
     cdpWrapper.style.display = "flex";
+    cdpSessionId = null;
+    cdpPending.clear();
+    cdpCreateTried = false;
 
     const wsUrl = getWsBaseUrl(activeProfile, "connect");
 
@@ -141,25 +209,41 @@ window.cockpit = (function () {
       cdpWs = new WebSocket(wsUrl);
 
       cdpWs.onopen = () => {
-        showToast(`Connected to ${activeProfile}`);
-        sendCdpCommand("Page.enable", {});
-        sendCdpCommand("Page.startScreencast", {
-          format: "jpeg",
-          quality: 80,
-          maxWidth: 1280,
-          maxHeight: 720
+        sendCdpCommand("Target.getTargets", {}, {
+          onReply: (msg) => {
+            if (msg.error || !msg.result || !Array.isArray(msg.result.targetInfos)) {
+              createAndAttachTarget(cdpImg);
+              return;
+            }
+            const page = msg.result.targetInfos.find((t) => t.type === "page");
+            if (page && page.targetId) {
+              attachPageTarget(page.targetId, cdpImg);
+            } else {
+              createAndAttachTarget(cdpImg);
+            }
+          }
         });
-        cdpImg.focus();
       };
 
       cdpWs.onmessage = (event) => {
         try {
           const msg = JSON.parse(event.data);
-          if (msg.method === "Page.screencastFrame") {
+          if (msg.id && cdpPending.has(msg.id)) {
+            const cb = cdpPending.get(msg.id);
+            cdpPending.delete(msg.id);
+            cb(msg);
+            return;
+          }
+          if (msg.method === "Target.detachedFromTarget" && msg.params && msg.params.sessionId === cdpSessionId) {
+            cdpSessionId = null;
+            showToast(`Page target detached for ${activeProfile}`);
+            return;
+          }
+          if (msg.method === "Page.screencastFrame" && msg.sessionId === cdpSessionId) {
             cdpImg.src = "data:image/jpeg;base64," + msg.params.data;
             sendCdpCommand("Page.screencastFrameAck", {
               sessionId: msg.params.sessionId
-            });
+            }, { sessionScoped: true });
           }
         } catch (e) {
           console.error("CDP frame error:", e);
@@ -167,6 +251,8 @@ window.cockpit = (function () {
       };
 
       cdpWs.onclose = () => {
+        cdpSessionId = null;
+        cdpPending.clear();
         if (activeProfile && activeMode === "cdp") {
           showToast(`Session ${activeProfile} disconnected`);
         }
@@ -182,6 +268,7 @@ window.cockpit = (function () {
     imgEl.tabIndex = 0;
 
     imgEl.onmousedown = (e) => {
+      if (!cdpSessionId || !imgEl.naturalWidth || !imgEl.naturalHeight) return;
       const rect = imgEl.getBoundingClientRect();
       const x = Math.round((e.clientX - rect.left) * (imgEl.naturalWidth / rect.width));
       const y = Math.round((e.clientY - rect.top) * (imgEl.naturalHeight / rect.height));
@@ -196,10 +283,11 @@ window.cockpit = (function () {
         y: y,
         button: button,
         clickCount: 1
-      });
+      }, { sessionScoped: true });
     };
 
     imgEl.onmouseup = (e) => {
+      if (!cdpSessionId || !imgEl.naturalWidth || !imgEl.naturalHeight) return;
       const rect = imgEl.getBoundingClientRect();
       const x = Math.round((e.clientX - rect.left) * (imgEl.naturalWidth / rect.width));
       const y = Math.round((e.clientY - rect.top) * (imgEl.naturalHeight / rect.height));
@@ -213,10 +301,11 @@ window.cockpit = (function () {
         x: x,
         y: y,
         button: button
-      });
+      }, { sessionScoped: true });
     };
 
     imgEl.onmousemove = (e) => {
+      if (!cdpSessionId || !imgEl.naturalWidth || !imgEl.naturalHeight) return;
       const rect = imgEl.getBoundingClientRect();
       const x = Math.round((e.clientX - rect.left) * (imgEl.naturalWidth / rect.width));
       const y = Math.round((e.clientY - rect.top) * (imgEl.naturalHeight / rect.height));
@@ -225,32 +314,34 @@ window.cockpit = (function () {
         type: "mouseMoved",
         x: x,
         y: y
-      });
+      }, { sessionScoped: true });
     };
 
     imgEl.onkeydown = (e) => {
+      if (!cdpSessionId) return;
       sendCdpCommand("Input.dispatchKeyEvent", {
         type: "keyDown",
         key: e.key,
         code: e.code,
         windowsVirtualKeyCode: e.keyCode
-      });
+      }, { sessionScoped: true });
       if (e.key.length === 1) {
         sendCdpCommand("Input.dispatchKeyEvent", {
           type: "char",
           text: e.key
-        });
+        }, { sessionScoped: true });
       }
       e.preventDefault();
     };
 
     imgEl.onkeyup = (e) => {
+      if (!cdpSessionId) return;
       sendCdpCommand("Input.dispatchKeyEvent", {
         type: "keyUp",
         key: e.key,
         code: e.code,
         windowsVirtualKeyCode: e.keyCode
-      });
+      }, { sessionScoped: true });
       e.preventDefault();
     };
   }
