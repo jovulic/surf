@@ -101,6 +101,9 @@ type Browser struct {
 	cmd         *exec.Cmd
 	port        int
 	browserType BrowserType
+	exitCh      chan error
+	shutdownMu  sync.Mutex
+	shutDown    bool
 }
 
 func NewBrowser(cfg BrowserConfig) (*Browser, error) {
@@ -163,7 +166,14 @@ func (m *Browser) Start(ctx context.Context) error {
 		return fmt.Errorf("failed to start %s: %w", m.cmd.Path, err)
 	}
 
+	m.exitCh = make(chan error, 1)
+	go func() {
+		m.exitCh <- m.cmd.Wait()
+		close(m.exitCh)
+	}()
+
 	if err := m.waitForReady(ctx); err != nil {
+		m.Shutdown(context.Background())
 		return err
 	}
 
@@ -175,58 +185,76 @@ func (m *Browser) Shutdown(ctx context.Context) {
 		return
 	}
 
+	m.shutdownMu.Lock()
+	if m.shutDown {
+		m.shutdownMu.Unlock()
+		return
+	}
+	m.shutDown = true
+	m.shutdownMu.Unlock()
+
+	if m.exitCh != nil {
+		select {
+		case <-m.exitCh:
+			return
+		default:
+		}
+	}
+
 	// Kill the entire process group.
-	pgid, err := syscall.Getpgid(m.cmd.Process.Pid)
-	if err == nil {
-		if err := syscall.Kill(-pgid, syscall.SIGTERM); err != nil {
+	if pgid, err := syscall.Getpgid(m.cmd.Process.Pid); err == nil {
+		if err := syscall.Kill(-pgid, syscall.SIGTERM); err != nil && err != syscall.ESRCH {
 			slogctx.Error(ctx, "failed to send SIGTERM to process group", slogctx.Err(err))
 		}
 	}
 
-	done := make(chan error, 1)
-	go func() {
-		done <- m.cmd.Wait()
-	}()
+	if m.exitCh == nil {
+		return
+	}
 
 	select {
-	case <-time.After(3 * time.Second):
-		slogctx.Warn(ctx, "browser did not exit gracefully, killing process group")
-		if pgid, err := syscall.Getpgid(m.cmd.Process.Pid); err == nil {
-			_ = syscall.Kill(-pgid, syscall.SIGKILL)
-		}
-	case err := <-done:
+	case err := <-m.exitCh:
 		slogctx.Info(ctx, "browser exited", slogctx.Err(err))
+		return
+	case <-time.After(3 * time.Second):
+	}
+
+	slogctx.Warn(ctx, "browser did not exit gracefully, killing process group")
+	if pgid, err := syscall.Getpgid(m.cmd.Process.Pid); err == nil {
+		_ = syscall.Kill(-pgid, syscall.SIGKILL)
+	}
+
+	select {
+	case err := <-m.exitCh:
+		slogctx.Info(ctx, "browser killed", slogctx.Err(err))
+	case <-time.After(2 * time.Second):
+		slogctx.Warn(ctx, "timed out waiting for killed browser process group to exit")
 	}
 }
 
-// Endpoint returns the WebSocket Debugger URL of the browser.
+// Endpoint returns the browser-level WebSocket Debugger URL from /json/version.
 func (m *Browser) Endpoint() string {
 	switch m.browserType {
 	case BrowserCHROME:
-		resp, err := http.Get(fmt.Sprintf("http://127.0.0.1:%d/json/list", m.port))
+		client := &http.Client{Timeout: 5 * time.Second}
+		resp, err := client.Get(fmt.Sprintf("http://127.0.0.1:%d/json/version", m.port))
 		if err != nil {
 			return fmt.Sprintf("ws://127.0.0.1:%d", m.port)
 		}
 		defer func() { _ = resp.Body.Close() }()
 
-		var targets []struct {
-			Type                 string `json:"type"`
-			WebSocketDebuggerURL string `json:"webSocketDebuggerUrl"`
-		}
-		if err := json.NewDecoder(resp.Body).Decode(&targets); err != nil {
+		if resp.StatusCode != http.StatusOK {
 			return fmt.Sprintf("ws://127.0.0.1:%d", m.port)
 		}
 
-		for _, t := range targets {
-			if t.Type == "page" && t.WebSocketDebuggerURL != "" {
-				return t.WebSocketDebuggerURL
-			}
+		var payload struct {
+			WebSocketDebuggerURL string `json:"webSocketDebuggerUrl"`
 		}
-
-		for _, t := range targets {
-			if t.WebSocketDebuggerURL != "" {
-				return t.WebSocketDebuggerURL
-			}
+		if err := json.NewDecoder(resp.Body).Decode(&payload); err != nil {
+			return fmt.Sprintf("ws://127.0.0.1:%d", m.port)
+		}
+		if payload.WebSocketDebuggerURL != "" {
+			return payload.WebSocketDebuggerURL
 		}
 
 		return fmt.Sprintf("ws://127.0.0.1:%d", m.port)
@@ -343,28 +371,64 @@ func (m *Browser) handleClientMessage(message []byte) (response []byte, forward 
 }
 
 func (m *Browser) waitForReady(ctx context.Context) error {
-	for range 30 {
+	client := &http.Client{Timeout: 2 * time.Second}
+	versionURL := fmt.Sprintf("http://127.0.0.1:%d/json/version", m.port)
+
+	checkReady := func() bool {
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, versionURL, nil)
+		if err != nil {
+			return false
+		}
+		resp, err := client.Do(req)
+		if err != nil {
+			return false
+		}
+		defer func() { _ = resp.Body.Close() }()
+		if resp.StatusCode != http.StatusOK {
+			return false
+		}
+		var payload struct {
+			WebSocketDebuggerURL string `json:"webSocketDebuggerUrl"`
+		}
+		if err := json.NewDecoder(resp.Body).Decode(&payload); err != nil {
+			return false
+		}
+		return payload.WebSocketDebuggerURL != ""
+	}
+
+	deadline := time.NewTimer(15 * time.Second)
+	defer deadline.Stop()
+	ticker := time.NewTicker(100 * time.Millisecond)
+	defer ticker.Stop()
+
+	for {
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
+		case err, ok := <-m.exitCh:
+			if ok {
+				return fmt.Errorf("browser exited before becoming ready: %w", err)
+			}
+			return fmt.Errorf("browser exited before becoming ready")
 		default:
 		}
 
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, fmt.Sprintf("http://127.0.0.1:%d/", m.port), nil)
-		if err == nil {
-			resp, err := http.DefaultClient.Do(req)
-			if err == nil {
-				_ = resp.Body.Close()
-				slogctx.Info(ctx, "browser is ready")
-				return nil
-			}
+		if checkReady() {
+			slogctx.Info(ctx, "browser is ready")
+			return nil
 		}
 
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
-		case <-time.After(500 * time.Millisecond):
+		case err, ok := <-m.exitCh:
+			if ok {
+				return fmt.Errorf("browser exited before becoming ready: %w", err)
+			}
+			return fmt.Errorf("browser exited before becoming ready")
+		case <-deadline.C:
+			return fmt.Errorf("browser timed out waiting to be ready")
+		case <-ticker.C:
 		}
 	}
-	return fmt.Errorf("browser timed out waiting to be ready")
 }

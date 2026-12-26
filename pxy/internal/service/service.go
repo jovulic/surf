@@ -136,7 +136,7 @@ func (h *Service) TerminateBrowser(c *gin.Context) {
 		id = c.Param("browser_id")
 	}
 	if id != "" {
-		h.browserMgr.Terminate(c.Request.Context(), id)
+		_ = h.browserMgr.Terminate(c.Request.Context(), id)
 	}
 
 	if c.GetHeader("HX-Request") != "" {
@@ -146,6 +146,13 @@ func (h *Service) TerminateBrowser(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, gin.H{"status": "terminated", "id": id})
+}
+
+func optionalString(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
 }
 
 // HandleLaunch explicitly starts a browser session and pins it for interactive dashboard control.
@@ -174,30 +181,36 @@ func (h *Service) HandleLaunch(c *gin.Context) {
 	if !hasNonEmptyValue(headlessValues) {
 		headlessValues = c.QueryArray("headless")
 	}
-	headless, err := parseOptionalBool(headlessValues, h.defaultHeadless)
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": fmt.Sprintf("invalid headless value: %v", err)})
-		return
+	var headlessPtr *bool
+	if hasNonEmptyValue(headlessValues) {
+		parsed, err := parseOptionalBool(headlessValues, h.defaultHeadless)
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": fmt.Sprintf("invalid headless value: %v", err)})
+			return
+		}
+		headlessPtr = &parsed
 	}
 
-	cfg := browser.ProfileConfig{
-		ID:          sessionID,
-		ProfileID:   profileID,
-		ProxyServer: c.PostForm("proxy_server"),
-		Headless:    headless,
-		UserAgent:   c.PostForm("user_agent"),
+	proxyServer := c.PostForm("proxy_server")
+	if proxyServer == "" {
+		proxyServer = c.Query("proxy_server")
 	}
-	if cfg.ProxyServer == "" {
-		cfg.ProxyServer = c.Query("proxy_server")
-	}
-	if cfg.ProxyServer == "" {
-		cfg.ProxyServer = h.defaultProxyServer
-	}
-	if cfg.UserAgent == "" {
-		cfg.UserAgent = c.Query("user_agent")
+	userAgent := c.PostForm("user_agent")
+	if userAgent == "" {
+		userAgent = c.Query("user_agent")
 	}
 
-	_, err = h.browserMgr.Launch(ctx, cfg)
+	opts := browser.AcquireOptions{
+		ID:                 sessionID,
+		ProfileID:          optionalString(profileID),
+		ProxyServer:        optionalString(proxyServer),
+		Headless:           headlessPtr,
+		UserAgent:          optionalString(userAgent),
+		DefaultHeadless:    h.defaultHeadless,
+		DefaultProxyServer: h.defaultProxyServer,
+	}
+
+	_, _, err := h.browserMgr.Launch(ctx, opts)
 	if err != nil {
 		slogctx.Error(ctx, "failed to launch pinned browser session", slog.String("id", sessionID), slogctx.Err(err))
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
@@ -251,28 +264,28 @@ func (h *Service) ConnectBrowser(c *gin.Context) {
 	}
 
 	// Parse query configurations for dynamic on-demand initialization.
-	headless, err := parseOptionalBool(c.QueryArray("headless"), h.defaultHeadless)
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": fmt.Sprintf("invalid headless value: %v", err)})
-		return
+	headlessValues := c.QueryArray("headless")
+	var headlessPtr *bool
+	if hasNonEmptyValue(headlessValues) {
+		parsed, err := parseOptionalBool(headlessValues, h.defaultHeadless)
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": fmt.Sprintf("invalid headless value: %v", err)})
+			return
+		}
+		headlessPtr = &parsed
 	}
-	proxyServer := c.Query("proxy_server")
-	if proxyServer == "" {
-		proxyServer = h.defaultProxyServer
-	}
-	cfg := browser.ProfileConfig{
-		ID:          browserID,
-		ProfileID:   c.Query("profile_id"),
-		ProxyServer: proxyServer,
-		Headless:    headless,
-		UserAgent:   c.Query("user_agent"),
-	}
-	if extraArgs := c.Query("extra_args"); extraArgs != "" {
-		cfg.ExtraArgs = strings.Split(extraArgs, ",")
+	opts := browser.AcquireOptions{
+		ID:                 browserID,
+		ProfileID:          optionalString(c.Query("profile_id")),
+		ProxyServer:        optionalString(c.Query("proxy_server")),
+		Headless:           headlessPtr,
+		UserAgent:          optionalString(c.Query("user_agent")),
+		DefaultHeadless:    h.defaultHeadless,
+		DefaultProxyServer: h.defaultProxyServer,
 	}
 
 	// Retrieve running browser or spin up a new isolated instance.
-	inst, err := h.browserMgr.GetOrCreate(ctx, cfg)
+	inst, err := h.browserMgr.GetOrCreate(ctx, opts)
 	if err != nil {
 		slogctx.Error(ctx, "failed to get or create browser instance", slogctx.Err(err))
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
@@ -317,23 +330,19 @@ func (h *Service) ConnectVNC(c *gin.Context) {
 	}
 
 	// Force headful execution for interactive VNC viewing.
-	proxyServer := c.Query("proxy_server")
-	if proxyServer == "" {
-		proxyServer = h.defaultProxyServer
-	}
-	cfg := browser.ProfileConfig{
-		ID:          browserID,
-		ProfileID:   c.Query("profile_id"),
-		ProxyServer: proxyServer,
-		Headless:    false,
-		UserAgent:   c.Query("user_agent"),
-	}
-	if extraArgs := c.Query("extra_args"); extraArgs != "" {
-		cfg.ExtraArgs = strings.Split(extraArgs, ",")
+	headful := false
+	opts := browser.AcquireOptions{
+		ID:                 browserID,
+		ProfileID:          optionalString(c.Query("profile_id")),
+		ProxyServer:        optionalString(c.Query("proxy_server")),
+		Headless:           &headful,
+		UserAgent:          optionalString(c.Query("user_agent")),
+		DefaultHeadless:    h.defaultHeadless,
+		DefaultProxyServer: h.defaultProxyServer,
 	}
 
 	// Spin up or fetch the running browser to ensure container desktop environments are active.
-	_, err := h.browserMgr.GetOrCreate(ctx, cfg)
+	_, err := h.browserMgr.GetOrCreate(ctx, opts)
 	if err != nil {
 		slogctx.Error(ctx, "failed to get or create browser instance for VNC", slog.String("id", browserID), slogctx.Err(err))
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})

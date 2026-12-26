@@ -74,11 +74,15 @@ func TestFakeChromiumHelper(t *testing.T) {
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	})
+	mux.HandleFunc("/json/version", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = fmt.Fprintf(w, `{"webSocketDebuggerUrl":"ws://127.0.0.1:%s/devtools/browser/1"}`, port)
+	})
 	mux.HandleFunc("/json/list", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = fmt.Fprintf(w, `[{"type":"page","webSocketDebuggerUrl":"ws://127.0.0.1:%s/devtools/page/1"}]`, port)
 	})
-	mux.HandleFunc("/devtools/page/1", func(w http.ResponseWriter, r *http.Request) {
+	wsHandler := func(w http.ResponseWriter, r *http.Request) {
 		conn, err := upgrader.Upgrade(w, r, nil)
 		if err != nil {
 			return
@@ -89,7 +93,9 @@ func TestFakeChromiumHelper(t *testing.T) {
 				return
 			}
 		}
-	})
+	}
+	mux.HandleFunc("/devtools/browser/1", wsHandler)
+	mux.HandleFunc("/devtools/page/1", wsHandler)
 
 	srv := &http.Server{Handler: mux}
 	go func() { _ = srv.Serve(ln) }()
@@ -357,7 +363,7 @@ func TestDashboardAndTerminate(t *testing.T) {
 		t.Errorf("expected session list to contain 'test-svc-launch'")
 	}
 	launchID := rr.Header().Get("X-Session-ID")
-	defer bm.Terminate(context.Background(), launchID)
+	defer func() { _ = bm.Terminate(context.Background(), launchID) }()
 
 	// POST /portal/launch with empty session_id auto-generates one
 	emptyData := url.Values{}
@@ -374,7 +380,7 @@ func TestDashboardAndTerminate(t *testing.T) {
 	if !strings.HasPrefix(generatedID, "session-") {
 		t.Errorf("expected generated session ID starting with 'session-', got %s", generatedID)
 	}
-	defer bm.Terminate(context.Background(), generatedID)
+	defer func() { _ = bm.Terminate(context.Background(), generatedID) }()
 }
 
 func TestStaticAssets(t *testing.T) {
@@ -582,7 +588,7 @@ func TestServiceDefaultsAndOverrides(t *testing.T) {
 		if !slices.Contains(args, "--proxy-server=http://default.example:8080") {
 			t.Errorf("expected default proxy in %v", args)
 		}
-		bm.Terminate(context.Background(), "s-default")
+		_ = bm.Terminate(context.Background(), "s-default")
 
 		// Form hidden false + checkbox true resolves to headless=true; explicit proxy overrides default.
 		form := url.Values{
@@ -602,7 +608,7 @@ func TestServiceDefaultsAndOverrides(t *testing.T) {
 		if !slices.Contains(args, "--proxy-server=http://override.example:8080") {
 			t.Errorf("expected override proxy in %v", args)
 		}
-		bm.Terminate(context.Background(), "s-checked")
+		_ = bm.Terminate(context.Background(), "s-checked")
 
 		// Form headless=false overrides query headless=true.
 		resp, err = http.PostForm(srv.URL+"/portal/launch?headless=true", url.Values{
@@ -617,7 +623,7 @@ func TestServiceDefaultsAndOverrides(t *testing.T) {
 		if slices.Contains(args, "--headless=new") {
 			t.Errorf("expected form headless=false to override query true, got %v", args)
 		}
-		bm.Terminate(context.Background(), "s-form-wins")
+		_ = bm.Terminate(context.Background(), "s-form-wins")
 
 		// Query-only headless=false overrides default headless=true.
 		resp, err = http.PostForm(srv.URL+"/portal/launch?headless=false", url.Values{
@@ -631,7 +637,7 @@ func TestServiceDefaultsAndOverrides(t *testing.T) {
 		if slices.Contains(args, "--headless=new") {
 			t.Errorf("expected query headless=false to override default true, got %v", args)
 		}
-		bm.Terminate(context.Background(), "s-query-false")
+		_ = bm.Terminate(context.Background(), "s-query-false")
 
 		// Case-insensitive "ON" with whitespace enables headless.
 		resp, err = http.PostForm(srv.URL+"/portal/launch", url.Values{
@@ -646,7 +652,7 @@ func TestServiceDefaultsAndOverrides(t *testing.T) {
 		if !slices.Contains(args, "--headless=new") {
 			t.Errorf("expected --headless=new for headless=' ON ', got %v", args)
 		}
-		bm.Terminate(context.Background(), "s-on")
+		_ = bm.Terminate(context.Background(), "s-on")
 
 		// Invalid headless returns HTTP 400 with JSON error body.
 		resp, err = http.PostForm(srv.URL+"/portal/launch", url.Values{
@@ -682,7 +688,7 @@ func TestServiceDefaultsAndOverrides(t *testing.T) {
 		if slices.Contains(args, "--headless=new") {
 			t.Errorf("expected headful default without --headless=new, got %v", args)
 		}
-		bm.Terminate(context.Background(), "s-headful-default")
+		_ = bm.Terminate(context.Background(), "s-headful-default")
 	})
 
 	t.Run("ConnectBrowser defaults, overrides and invalid bool", func(t *testing.T) {
