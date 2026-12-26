@@ -15,10 +15,10 @@
 
 ## 3. Update documents
 
-- [ ] 3.1 Add `SURF_CONFIG` to `/doc/engineering/10_OPERATIONS.md#infrastructure`, add a one-line secret/proxy/token log redaction note to `/doc/engineering/10_OPERATIONS.md#observability`, and cross-link it from `/doc/engineering/07_AUTH.md#authentication`.
-- [ ] 3.2 Clarify in `/doc/engineering/06_STORAGE.md`, `/doc/engineering/12_SESSIONS.md` and `/doc/decisions/0015-session-lifecycle-and-storage.md` that `~/.config/surf/profiles/` is the default durable Profiles directory unless overridden, linking to `/doc/engineering/10_OPERATIONS.md#infrastructure`.
-- [ ] 3.3 Record `SURF_CONFIG` (with precedence over `--config`, supporting `"-"` for stdin) and log redaction (`service.secret`, proxy URL credentials and `?token=`) in `/doc/decisions/0009-runtime-config-and-auth.md` `## Decision`, then remove `## Code to change`.
-- [ ] 3.4 Run `nix develop -c just check` and confirm it passes.
+- [x] 3.1 Add `SURF_CONFIG` to `/doc/engineering/10_OPERATIONS.md#infrastructure`, add a one-line secret/proxy/token log redaction note to `/doc/engineering/10_OPERATIONS.md#observability`, and cross-link it from `/doc/engineering/07_AUTH.md#authentication`.
+- [x] 3.2 Clarify in `/doc/engineering/06_STORAGE.md`, `/doc/engineering/12_SESSIONS.md` and `/doc/decisions/0015-session-lifecycle-and-storage.md` that `~/.config/surf/profiles/` is the default durable Profiles directory unless overridden, linking to `/doc/engineering/10_OPERATIONS.md#infrastructure`.
+- [x] 3.3 Record `SURF_CONFIG` (with precedence over `--config`, supporting `"-"` for stdin) and log redaction (`service.secret`, proxy URL credentials and `?token=`) in `/doc/decisions/0009-runtime-config-and-auth.md` `## Decision`, then remove `## Code to change`.
+- [x] 3.4 Run `nix develop -c just check` and confirm it passes.
 
 ## 4. Review before archive
 

@@ -26,7 +26,7 @@ When a client connects to `job-42`, `BrowserManager.GetOrCreate` looks up `job-4
 
 ## Provision
 
-For a new Session, `BrowserManager` allocates a free loopback TCP port and chooses either temporary scratch storage under `os.TempDir()` or the durable Profile directory under `~/.config/surf/profiles/` (C-03, C-04, [STORAGE](06_STORAGE.md)). It builds Chromium flags for Wayland (`--ozone-platform=wayland`), remote debugging port, `--user-data-dir`, optional headless mode and the effective Upstream Proxy such as `http://proxy.example:8080` (C-08). Each browser launches in its own process group (`Setpgid`) so teardown reaps helper subprocesses cleanly. Readiness polling runs against the local CDP HTTP endpoint until Chromium responds, cleaning up newly created scratch directories if startup fails.
+For a new Session, `BrowserManager` allocates a free loopback TCP port and chooses either temporary scratch storage under `os.TempDir()` or the durable Profile directory under `~/.config/surf/profiles/` by default unless overridden via [OPERATIONS](10_OPERATIONS.md#infrastructure) (C-03, C-04, [STORAGE](06_STORAGE.md)). It builds Chromium flags for Wayland (`--ozone-platform=wayland`), remote debugging port, `--user-data-dir`, optional headless mode and the effective Upstream Proxy such as `http://proxy.example:8080` (C-08). Each browser launches in its own process group (`Setpgid`) so teardown reaps helper subprocesses cleanly. Readiness polling runs against the local CDP HTTP endpoint until Chromium responds, cleaning up newly created scratch directories if startup fails.
 
 ## Proxy
 

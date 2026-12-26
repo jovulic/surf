@@ -20,6 +20,7 @@ Runtime behavior is driven by environment variables or an optional mounted JSON 
 | Variable | Effect |
 | --- | --- |
 | `TZ` | Symlinks `/etc/localtime` to matching zoneinfo entry |
+| `SURF_CONFIG` | Overrides the JSON config file path (or `-` for stdin) |
 | `PROXY_URL` | Sets default Upstream Proxy env vars and default Gateway proxy (C-08) |
 | `SURF_SECRET` | Enables shared-secret auth across non-public endpoints (C-09) |
 | `SURF_LOG_LEVEL` | Overrides log level (`DEBUG`, `INFO`, `WARN`, `ERROR`) |
@@ -37,7 +38,7 @@ Operators upgrade by pulling a new immutable image tag and recreating the contai
 
 ## Observability
 
-The image declares a container `HEALTHCHECK` polling `GET http://localhost:8080/health` every 10 seconds. Prometheus scrapes `GET /metrics` for `surf_active_sessions`. Structured `log/slog` records write to stdout, and `s6-overlay` prefixes each line with its supervising service name such as `[pxy]` or `[cage]`.
+The image declares a container `HEALTHCHECK` polling `GET http://localhost:8080/health` every 10 seconds. Prometheus scrapes `GET /metrics` for `surf_active_sessions`. Structured `log/slog` records write to stdout, and `s6-overlay` prefixes each line with its supervising service name such as `[pxy]` or `[cage]`. Startup config logs redact `service.secret` and proxy URL credentials, and request logs redact `token` query parameters.
 
 ## Decisions
 

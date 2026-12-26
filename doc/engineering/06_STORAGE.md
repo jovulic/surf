@@ -7,7 +7,7 @@ Surf keeps no database of its own. All browser state resides in Chromium `--user
 | Store | Built on | Holds | Written by |
 | --- | --- | --- | --- |
 | Ephemeral scratch | Temporary directory (`os.TempDir()`) | Disposable state for one Ephemeral Session | Chromium, removed by Gateway |
-| Durable Profiles | Local directory (`~/.config/surf/profiles/`) | Persistent cookies, logins, caches and storage per Profile | Chromium |
+| Durable Profiles | Local directory (`~/.config/surf/profiles/` by default) | Persistent cookies, logins, caches and storage per Profile | Chromium |
 
 ## Ephemeral scratch
 
@@ -15,7 +15,7 @@ An Ephemeral Session such as `job-42` creates a directory under `os.TempDir()` n
 
 ## Durable profiles
 
-A Session naming a Profile such as `shopping` creates or reuses `~/.config/surf/profiles/shopping` under the `surf` user's home directory (`0700`) ([D-0008](../decisions/0008-rootless-container-surf-user.md)). Operators persist Profiles across Container recreations by mounting a host volume at that path. Listing Profiles scans visible subdirectories of the base path in sorted order.
+A Session naming a Profile such as `shopping` creates or reuses `~/.config/surf/profiles/shopping` by default under the `surf` user's home directory (`0700`) unless overridden via [OPERATIONS](10_OPERATIONS.md#infrastructure) ([D-0008](../decisions/0008-rootless-container-surf-user.md)). Operators persist Profiles across Container recreations by mounting a host volume at that path. Listing Profiles scans visible subdirectories of the base path in sorted order.
 
 ## Separation
 

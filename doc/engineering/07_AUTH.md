@@ -20,7 +20,7 @@ When no secret is configured, all protected routes allow traffic directly for tr
 
 Three credential carriers are checked in order so both automation drivers and interactive browsers work cleanly.
 
-1. **Query parameter.** `?token=<secret>` supports WebSocket clients such as Playwright or raw CDP dialers that cannot set custom upgrade headers easily.
+1. **Query parameter.** `?token=<secret>` supports WebSocket clients such as Playwright or raw CDP dialers that cannot set custom upgrade headers easily, and `token` values are redacted in request logs ([OPERATIONS](10_OPERATIONS.md#observability)).
 2. **Bearer header.** `Authorization: Bearer <secret>` supports standard HTTP API callers.
 3. **Session cookie.** The HTTP-only `surf_token` cookie (`SameSite=Lax`, 7-day max age) is set by `POST /login` and cleared by `GET /logout` for interactive Cockpit access.
 
