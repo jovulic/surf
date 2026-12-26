@@ -22,7 +22,7 @@ Each step reads and updates the Gateway's active Session registry and storage st
 
 ## Acquire
 
-When a client connects to `job-42`, `BrowserManager.GetOrCreate` looks up `job-42` under the registry lock ([D-0015](../decisions/0015-session-lifecycle-and-storage.md)). If `job-42` is already active and compatible with the requested parameters, its atomic reference count increments and the running instance is reused (C-05). If a new Session requests a durable Profile such as `shopping` that another active Session already holds, acquisition fails immediately (C-04). Operator `Launch` requests mark the Session as pinned atomically without leaving a dangling reference count (C-06).
+When a client connects to `job-42`, `BrowserManager.GetOrCreate` looks up `job-42` under the registry lock ([D-0015](../decisions/0015-session-lifecycle-and-storage.md)). Concurrent cold starts for the same ID coordinate through a non-blocking singleflight `starting` entry with a detached startup context so readiness polling never blocks unrelated Sessions. If `job-42` is already active or starting and compatible with the explicitly requested parameters, the caller attaches safely and reuses the running instance (C-05). If a new Session requests a durable Profile such as `shopping` held by another active, starting, terminating or deleting operation, acquisition fails immediately (C-04). Operator `Launch` requests mark the Session as pinned atomically without leaving a dangling reference count (C-06). `Terminate` and `ShutdownAll` cancel in-flight starts and wait for teardown outside the registry lock.
 
 ## Provision
 
@@ -32,7 +32,7 @@ For a new Session, `BrowserManager` allocates a free loopback TCP port and choos
 
 Once acquired, `:connect` requests dial Chromium's browser-level WebSocket URL from `/json/version` (C-07, [D-0014](../decisions/0014-browser-level-cdp-endpoint.md)) and run `ProxyWebSocket` in Go ([D-0003](../decisions/0003-go-gateway-proxy.md)). Two goroutines shuttle frames bidirectionally while inspecting client JSON text messages. Whenever a client sends `Browser.close` or `browser.close`, the proxy returns a synthetic empty JSON-RPC result directly to that client instead of forwarding the command, keeping the shared browser alive (C-05).
 
-Requests to `:vnc` ensure the target Session runs headful and bridge binary WebSocket frames to the Container's single `wayvnc` server on `127.0.0.1:5900` ([D-0005](../decisions/0005-dual-vnc-and-cdp-viewing.md), [D-0011](../decisions/0011-cockpit-and-vnc-scope.md)).
+Requests to `:vnc` require headful execution (returning `409` Conflict when attaching to a running headless Session) and bridge binary WebSocket frames to the Container's single `wayvnc` server on `127.0.0.1:5900` ([D-0005](../decisions/0005-dual-vnc-and-cdp-viewing.md), [D-0011](../decisions/0011-cockpit-and-vnc-scope.md), [D-0015](../decisions/0015-session-lifecycle-and-storage.md)).
 
 ## Release and teardown
 

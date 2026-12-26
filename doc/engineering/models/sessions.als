@@ -160,6 +160,16 @@ pred shutdownAll {
   all s: Session | no s.profile' and no s.scratch' and no s.clients'
 }
 
+pred deleteProfile[p: Profile] {
+  p in Gateway.profileExists
+  no s: Gateway.sessions | s.profile = p
+  Gateway.sessions' = Gateway.sessions
+  Gateway.pinned' = Gateway.pinned
+  Gateway.scratchExists' = Gateway.scratchExists
+  Gateway.profileExists' = Gateway.profileExists - p
+  all s: Session | frameSession[s]
+}
+
 pred stutter {
   Gateway.sessions' = Gateway.sessions
   Gateway.pinned' = Gateway.pinned
@@ -180,6 +190,7 @@ fact traces {
     (some s: Session, c: Client | disconnect[s, c]) or
     (some s: Session, c: Client | interceptBrowserClose[s, c]) or
     (some s: Session | terminate[s]) or
+    (some p: Profile | deleteProfile[p]) or
     shutdownAll or
     stutter
   )
@@ -209,6 +220,12 @@ run pinnedSurvivesZeroClients {
     after (attachExisting[s, c] and after (disconnect[s, c] and after (s in Gateway.sessions and no s.clients and terminate[s])))
 } for 3 but 6 steps expect 1
 
+run deleteUnusedProfile {
+  some s: Session, p: Profile |
+    launchPinnedDurable[s, p] and
+    after (terminate[s] and after deleteProfile[p])
+} for 3 but 5 steps expect 1
+
 assert exclusiveDurableProfile {
   always (all disj s1, s2: Gateway.sessions | no (s1.profile & s2.profile))
 }
@@ -231,10 +248,15 @@ assert storagePartition {
 }
 check storagePartition for 3 but 6 steps expect 0
 
-assert durableProfilesNeverDeleted {
-  always (Gateway.profileExists in Gateway.profileExists')
+assert sessionsNeverDeleteProfiles {
+  always ((no p: Profile | deleteProfile[p]) implies Gateway.profileExists in Gateway.profileExists')
 }
-check durableProfilesNeverDeleted for 3 but 6 steps expect 0
+check sessionsNeverDeleteProfiles for 3 but 6 steps expect 0
+
+assert activeSessionProfileExists {
+  always (all s: Gateway.sessions | s.profile in Gateway.profileExists)
+}
+check activeSessionProfileExists for 3 but 6 steps expect 0
 
 assert closeNeverKillsSharedSession {
   always (all s: Gateway.sessions, c: Client |

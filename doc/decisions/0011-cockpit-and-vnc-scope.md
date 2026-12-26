@@ -16,7 +16,7 @@ The repository embeds a Templ and HTMX Cockpit (`/`), standalone `/cdp` and `/vn
 ## Code to change
 
 - Vendor `noVNC` locally and remove `cdn.jsdelivr.net` imports from `pxy/internal/portal/templates/layout.templ` and `pxy/internal/portal/static/vnc_viewer.html`.
-- Adapt Page View (`cockpit.js` and `cdp_viewer.js`) to attach to a page target via CDP `Target.attachToTarget` over the browser-level `:connect` socket and add basic URL navigation controls (URL bar, back, forward and reload).
+- Add basic Page View URL navigation controls (URL bar, back, forward and reload) in `cockpit.js` and `cdp_viewer.js`.
 - Reset the Cockpit viewport cleanly when an attached Session stops, reposition the toast so it does not cover the `Copy` button, improve empty-state vertical alignment and helper text contrast and serve a favicon.
 
 ## Why

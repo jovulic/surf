@@ -11,14 +11,9 @@ The Gateway launches Chromium processes on demand inside one Container. Unneeded
 
 - Manage Sessions centrally in `BrowserManager` using atomic reference counting, explicit pinning for operator-launched Sessions and lazy shutdown when unpinned reference counts reach zero, as described in [SESSIONS](../engineering/12_SESSIONS.md) and verified in [sessions.als](../engineering/models/sessions.als).
 - Store Ephemeral Sessions in temporary scratch directories deleted on exit, and store durable Profiles under `~/.config/surf/profiles/<profile_id>` by default (unless overridden per [OPERATIONS](../engineering/10_OPERATIONS.md#infrastructure)) with exclusive single-Session ownership, as described in [STORAGE](../engineering/06_STORAGE.md).
-
-## Code to change
-
-- Close the lock gap in `BrowserManager.Launch` between `GetOrCreate` and setting `Pinned` plus decrementing `RefCount`.
-- Stop `BrowserManager.Release` from decrementing `RefCount` below zero on Pinned Sessions that have no active clients.
-- Reject or validate mismatched `ProfileID`, `ProxyServer` or `Headless` parameters when attaching to an active Session ID in `GetOrCreate`.
-- Release `bm.mu` around Chromium readiness polling (up to 15 seconds) and remove newly created ephemeral directories if `browser.Start` fails.
-- Validate `ProfileID` and Session `ID` to prevent path traversal outside the Profile or temp directories.
+- Validate Session and Profile IDs against a strict safe character allowlist without path traversal segments or colons so filesystem paths and `RewriteWrapper` routing stay safe.
+- Reject incompatible explicit attach parameters (including `ProfileID`, `ProxyServer`, `Headless` and `UserAgent`) with conflict errors while allowing omitted optional parameters to attach cleanly.
+- Coordinate cold starts, teardowns and durable Profile deletion through non-blocking singleflight guards so readiness polling, process shutdown and directory removal never stall unrelated Sessions or race against each other.
 
 ## Why
 

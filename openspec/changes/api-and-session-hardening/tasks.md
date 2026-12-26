@@ -14,10 +14,10 @@
 
 ## 3. Update Alloy model, documents and decisions
 
-- [ ] 3.1 Update `/doc/engineering/models/sessions.als` with `deleteProfile`, `run deleteUnusedProfile`, `assert sessionsNeverDeleteProfiles` and `assert activeSessionProfileExists`, run `nix develop -c just model sessions`, and inspect `.alloy/sessions/receipt.json` and solution files.
-- [ ] 3.2 Update `/doc/engineering/06_STORAGE.md#retention`, `/doc/engineering/04_API.md` (`#writes`, `#tunnels`, `#errors`) and `/doc/engineering/12_SESSIONS.md` (`#acquire`, `#proxy`) to reflect `DELETE /v1/profiles/{profile_id}`, JSON-only `/v1/` `POST`/`DELETE`, `starting` conflicts, non-blocking startup/cancellation, `404` vs `400` errors, and `:vnc` `409` on running headless Sessions.
-- [ ] 3.3 Trim the target-attachment clause from `/doc/decisions/0011-cockpit-and-vnc-scope.md`, record resolved design choices in `/doc/decisions/0012-aip-http-websocket-api.md` and `/doc/decisions/0015-session-lifecycle-and-storage.md`, and remove `## Code to change` from `D-0012`, `D-0014` and `D-0015`.
-- [ ] 3.4 Run `nix develop -c just check` and confirm it passes.
+- [x] 3.1 Update `/doc/engineering/models/sessions.als` with `deleteProfile`, `run deleteUnusedProfile`, `assert sessionsNeverDeleteProfiles` and `assert activeSessionProfileExists`, run `nix develop -c just model sessions`, and inspect `.alloy/sessions/receipt.json` and solution files.
+- [x] 3.2 Update `/doc/engineering/06_STORAGE.md#retention`, `/doc/engineering/04_API.md` (`#writes`, `#tunnels`, `#errors`) and `/doc/engineering/12_SESSIONS.md` (`#acquire`, `#proxy`) to reflect `DELETE /v1/profiles/{profile_id}`, JSON-only `/v1/` `POST`/`DELETE`, `starting` conflicts, non-blocking startup/cancellation, `404` vs `400` errors, and `:vnc` `409` on running headless Sessions.
+- [x] 3.3 Trim the target-attachment clause from `/doc/decisions/0011-cockpit-and-vnc-scope.md`, record resolved design choices in `/doc/decisions/0012-aip-http-websocket-api.md` and `/doc/decisions/0015-session-lifecycle-and-storage.md`, and remove `## Code to change` from `D-0012`, `D-0014` and `D-0015`.
+- [x] 3.4 Run `nix develop -c just check` and confirm it passes.
 
 ## 4. Review before archive
 

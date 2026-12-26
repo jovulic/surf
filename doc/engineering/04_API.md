@@ -27,18 +27,18 @@ Collection reads return small JSON objects containing all matching entries witho
 
 ## Writes
 
-State changes cover creating Pinned Sessions, stopping active Sessions and deleting unused Profiles. `POST /v1/browsers` and Cockpit launch requests create or pin a Session and return JSON or an updated HTML fragment when called with `HX-Request`. `DELETE /v1/browsers/{browser_id}` and `/portal/terminate` stop an active Session immediately, removing Ephemeral Session scratch state while leaving durable Profiles intact (C-03, C-04). `DELETE /v1/profiles/{profile_id}` removes a durable Profile directory and returns a conflict error if an active Session still holds it (C-04). Starting or connecting a second Session against an already-bound Profile is also refused (C-04).
+State changes cover creating Pinned Sessions, stopping active Sessions and deleting unused Profiles. `POST /v1/browsers` creates or pins a Session and always returns JSON, while `/portal/launch` and `/portal/terminate` return JSON or updated HTML fragments when called with `HX-Request`. `DELETE /v1/browsers/{browser_id}` stops an active or starting Session and returns JSON (returning `404` when absent), removing Ephemeral Session scratch state while leaving durable Profiles intact (C-03, C-04). `POST /portal/terminate` stays idempotent for Cockpit callers. `DELETE /v1/profiles/{profile_id}` removes a durable Profile directory and returns a conflict error if an active, starting, terminating or deleting Session operation holds it (C-04). Starting or connecting a second Session against an already-bound Profile is also refused (C-04).
 
 ## Tunnels
 
 Both WebSocket tunnels acquire the target Session through `BrowserManager` on upgrade and release their reference on disconnect (C-06).
 
 - The `:connect` tunnel connects to Chromium's browser-level WebSocket debugger URL from `/json/version` so Playwright and Puppeteer attach cleanly (C-07, [D-0014](../decisions/0014-browser-level-cdp-endpoint.md)). Destructive `Browser.close` messages are intercepted and answered with synthetic success (C-05).
-- The `:vnc` tunnel forces headful launch parameters for the requested Session and relays binary RFB frames to the Container's single loopback `wayvnc` server on port `5900` ([D-0005](../decisions/0005-dual-vnc-and-cdp-viewing.md), [D-0011](../decisions/0011-cockpit-and-vnc-scope.md)).
+- The `:vnc` tunnel requests headful launch parameters for the requested Session, returns `409` Conflict when attaching to a running headless Session, and relays binary RFB frames to the Container's single loopback `wayvnc` server on port `5900` ([D-0005](../decisions/0005-dual-vnc-and-cdp-viewing.md), [D-0011](../decisions/0011-cockpit-and-vnc-scope.md), [D-0015](../decisions/0015-session-lifecycle-and-storage.md)).
 
 ## Errors
 
-API errors return JSON payloads with an `error` string message. Unauthorized API calls return `401`, invalid or missing IDs return `400`, and launch or Profile-binding failures return server or conflict errors. Exact status codes for every edge case belong in `openspec/`.
+API errors return JSON payloads with an `error` string message. Unauthorized API calls return `401`, invalid IDs or malformed requests return `400`, absent resources return `404`, and Profile-binding or parameter conflicts return `409`. Exact status codes for every edge case belong in `openspec/`.
 
 ## Versions
 
