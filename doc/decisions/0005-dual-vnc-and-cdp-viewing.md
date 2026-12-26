@@ -25,12 +25,9 @@ Operators inspecting or debugging remote browser Sessions need to view either a 
 ## Consequences
 
 - Running `wayvnc` alongside Cage exposes an RFB stream on loopback port `5900`, tunneled through the Gateway.
+- Desktop View covers the Container's single Cage compositor rather than isolated per-Session desktops ([D-0011](0011-cockpit-and-vnc-scope.md)).
 - Over high-latency WAN links, VNC bandwidth scales worse than adaptive video codecs.
 
 ## Deferred
 
 - [DF-04 Zero-copy WebRTC streaming via Wayland screencopy](../deferred/04-webrtc-wayland-streaming.md)
-
-## Open questions
-
-- Whether Desktop View and the Cockpit remain in the first release is tracked in [D-0011](0011-cockpit-and-vnc-scope.md).

@@ -15,9 +15,11 @@ Surf must run on rootless Linux container hosts without host root, `CAP_SYS_ADMI
 
 - Rename runtime user `nomad` to `surf` in `img/modules/user.nix`.
 - Drop privileges via `s6-setuidgid` for `wayvnc` in `img/modules/capture.nix`.
+- Stop overriding `pkgs.dbus` with `overrideAttrs` in `img/modules/dbus.nix` (which currently forces compiling `dbus` from source) and pass `--config-file` directly to stock `pkgs.dbus`.
 - Start a user D-Bus session bus listening at `$XDG_RUNTIME_DIR/bus` in `img/modules/dbus.nix` instead of running only `dbus-daemon --system`.
 - Execute or remove dead `container.root.exec` hooks (`fc-cache`, `chown`, `/var/run` symlink) that `img/default.nix` currently ignores.
 - Remove unused `gst_all_1` packages, `pkgs.wlrctl`, unused `~/.config/${browser}-data` directory creation and dead `9222/tcp` port exposure in `img/default.nix` and `img/modules/pxy.nix`.
+- Update the stale `vendorHash` in `pxy/default.nix` so `.#pxy` and `.#img-chrome` build cleanly.
 
 ## Why
 

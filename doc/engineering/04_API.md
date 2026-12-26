@@ -6,10 +6,10 @@ The Gateway exposes one HTTP and WebSocket surface on port `8080` following ligh
 
 | Resource | Example path | What it is |
 | --- | --- | --- |
-| Active Sessions | `/v1/browsers` | Lists active [Sessions](03_DOMAIN.md#sessions-and-profiles) or terminates one by ID |
+| Active Sessions | `/v1/browsers` | Lists, creates, inspects or terminates [Sessions](03_DOMAIN.md#sessions-and-profiles) |
 | CDP tunnel | `/v1/browsers/job-42:connect` | Opens a browser-level CDP WebSocket to a Session |
 | VNC tunnel | `/v1/browsers/job-42:vnc` | Opens a container-level RFB WebSocket bridged to `wayvnc` |
-| Durable Profiles | `/v1/profiles` | Lists saved [Profiles](03_DOMAIN.md#sessions-and-profiles) such as `shopping` |
+| Durable Profiles | `/v1/profiles` | Lists or deletes saved [Profiles](03_DOMAIN.md#sessions-and-profiles) such as `shopping` |
 | Health probe | `/health` | Returns readiness status for container healthchecks |
 | Metrics | `/metrics` | Exports Prometheus metrics such as `surf_active_sessions` |
 
@@ -23,18 +23,18 @@ Public routes are limited to `/health`, `/metrics`, `/login`, `/logout` and `/po
 
 ## Reads
 
-Collection reads return small JSON objects containing all matching entries without pagination. `GET /v1/browsers` lists active Sessions with their Session ID, optional Profile ID and headless flag. `GET /v1/profiles` lists durable Profiles found on disk with resource names such as `profiles/shopping`. `GET /health` returns plain-text `OK`, and `GET /metrics` returns Prometheus exposition format.
+Collection reads return small JSON objects containing all matching entries without pagination. `GET /v1/browsers` lists active Sessions and `GET /v1/browsers/{id}` returns one active Session with its Session ID, optional Profile ID and headless flag. `GET /v1/profiles` lists durable Profiles found on disk with resource names such as `profiles/shopping`. `GET /health` returns plain-text `OK`, and `GET /metrics` returns Prometheus exposition format.
 
 ## Writes
 
-State changes cover starting Pinned Sessions and stopping active Sessions. Cockpit launch requests create or pin a Session and return either an updated HTML fragment or JSON when called without `HX-Request`. `DELETE /v1/browsers/{browser_id}` and `/portal/terminate` stop an active Session immediately, removing Ephemeral Session scratch state while leaving durable Profiles intact (C-03, C-04). Starting or connecting a second Session against an already-bound Profile is refused (C-04).
+State changes cover creating Pinned Sessions, stopping active Sessions and deleting unused Profiles. `POST /v1/browsers` and Cockpit launch requests create or pin a Session and return JSON or an updated HTML fragment when called with `HX-Request`. `DELETE /v1/browsers/{browser_id}` and `/portal/terminate` stop an active Session immediately, removing Ephemeral Session scratch state while leaving durable Profiles intact (C-03, C-04). `DELETE /v1/profiles/{profile_id}` removes a durable Profile directory and returns a conflict error if an active Session still holds it (C-04). Starting or connecting a second Session against an already-bound Profile is also refused (C-04).
 
 ## Tunnels
 
 Both WebSocket tunnels acquire the target Session through `BrowserManager` on upgrade and release their reference on disconnect (C-06).
 
 - The `:connect` tunnel connects to Chromium's browser-level WebSocket debugger URL from `/json/version` so Playwright and Puppeteer attach cleanly (C-07, [D-0014](../decisions/0014-browser-level-cdp-endpoint.md)). Destructive `Browser.close` messages are intercepted and answered with synthetic success (C-05).
-- The `:vnc` tunnel forces headful launch parameters for the requested Session and relays binary RFB frames to the Container's loopback `wayvnc` server on port `5900` ([D-0005](../decisions/0005-dual-vnc-and-cdp-viewing.md)). Whether `:vnc` remains in the first release is open in [D-0011](../decisions/0011-cockpit-and-vnc-scope.md).
+- The `:vnc` tunnel forces headful launch parameters for the requested Session and relays binary RFB frames to the Container's single loopback `wayvnc` server on port `5900` ([D-0005](../decisions/0005-dual-vnc-and-cdp-viewing.md), [D-0011](../decisions/0011-cockpit-and-vnc-scope.md)).
 
 ## Errors
 

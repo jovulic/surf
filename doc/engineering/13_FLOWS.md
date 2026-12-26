@@ -10,7 +10,7 @@ Each [journey](../product/01_PRODUCT.md#journeys) gets one table showing who tak
 | [J-02 Reuse a durable Profile](#j-02-reuse-a-durable-profile) | Core |
 | [J-03 Share an active Session](#j-03-share-an-active-session) | Core |
 | [J-04 Route traffic through an Upstream Proxy](#j-04-route-traffic-through-an-upstream-proxy) | Core |
-| [J-05 Launch and inspect a Session in the Cockpit](#j-05-launch-and-inspect-a-session-in-the-cockpit) | Open in [D-0011](../decisions/0011-cockpit-and-vnc-scope.md) |
+| [J-05 Launch and inspect a Session in the Cockpit](#j-05-launch-and-inspect-a-session-in-the-cockpit) | Core |
 | [J-06 Deploy and monitor the Container](#j-06-deploy-and-monitor-the-container) | Core |
 
 ## J-01 Run an Ephemeral Session
@@ -76,7 +76,7 @@ A Container Operator signs in to the Cockpit, starts a Pinned Session, views it 
 | Open Page View or Desktop View | Container Operator | Session state, `wayvnc` port | WebSocket stream | [APP](05_APP.md#requests), [CONTAINER](11_CONTAINER.md#display-and-capture) |
 | Stop Session | Container Operator | Active Session ID | Session removed | [API](04_API.md#writes), [SESSIONS](12_SESSIONS.md#release-and-teardown) |
 
-Check: complete for the current design, with first-release scope open in [D-0011](../decisions/0011-cockpit-and-vnc-scope.md).
+Check: complete.
 
 ## J-06 Deploy and monitor the Container
 

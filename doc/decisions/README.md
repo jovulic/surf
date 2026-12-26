@@ -16,7 +16,7 @@ Each has a Status, Area, Context, Decision, Why and Consequences. Code to change
 | [D-0008](0008-rootless-container-surf-user.md) | Rootless container and surf user | CONTAINER | DECIDED | Start s6 as container UID 0, drop app services to `surf` and run D-Bus session bus |
 | [D-0009](0009-runtime-config-and-auth.md) | Runtime configuration and authentication | AUTH, OPERATIONS | DECIDED | Support optional shared-secret auth and env-var overrides with optional JSON config |
 | [D-0010](0010-x86-64-linux-target.md) | Target x86_64-linux only | DELIVERY | DECIDED | Build and publish the flake and Container image for `x86_64-linux` only |
-| [D-0011](0011-cockpit-and-vnc-scope.md) | Cockpit and VNC scope for the first release | Product | OPEN | Decide whether to keep, trim or cut the Cockpit UI and `wayvnc` Desktop View |
+| [D-0011](0011-cockpit-and-vnc-scope.md) | Cockpit and VNC scope for the first release | Product | DECIDED | Keep Cockpit, Page View with URL navigation and local `noVNC` container-level Desktop View |
 | [D-0012](0012-aip-http-websocket-api.md) | AIP-style HTTP and WebSocket API | API | DECIDED | Use `/v1/` routes with `:connect` and `:vnc` custom methods rewritten by `RewriteWrapper` |
 | [D-0013](0013-go-libraries-and-portal-stack.md) | Go libraries and portal stack | API, APP, SOURCE | DECIDED | Use Gin, Wire, `gorilla/websocket`, Prometheus/`slog`, Kong, `graterm`, Templ and HTMX |
 | [D-0014](0014-browser-level-cdp-endpoint.md) | Browser-level CDP endpoint | API, SESSIONS | DECIDED | Tunnel `:connect` to `/json/version` and intercept `Browser.close` for safe sharing |

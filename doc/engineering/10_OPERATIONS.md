@@ -25,10 +25,11 @@ Runtime behavior is driven by environment variables or an optional mounted JSON 
 | `SURF_LOG_LEVEL` | Overrides log level (`DEBUG`, `INFO`, `WARN`, `ERROR`) |
 | `SURF_LOG_FORMAT` | Overrides log output format (`JSON`, `TEXT`) |
 | `SURF_HEADLESS` | Sets default headless mode for newly started Sessions |
+| `SURF_PROFILES_DIR` | Overrides base directory for durable Profiles |
 
 ## Environments
 
-Local development runs `pxy` against host Chromium with `pxy/config.json` (`method: mock`, optional secret `sk_secret`, `TEXT` logs), so Desktop View is unavailable unless `wayvnc` runs separately. Containerized runs execute the full `s6-overlay` service tree with Cage, PipeWire, D-Bus session bus, fonts, `wayvnc` and `pxy` ([CONTAINER](11_CONTAINER.md)).
+Local development runs `pxy` against host Chromium with `pxy/config.json` (defaulting to headless mode with `TEXT` logs and optional secret `sk_secret`), so Desktop View is unavailable unless `wayvnc` runs separately. Containerized runs execute the full `s6-overlay` service tree defaulting to headful mode on Cage Wayland with PipeWire, D-Bus session bus, fonts, `wayvnc` and `pxy` ([CONTAINER](11_CONTAINER.md)).
 
 ## Releasing
 

@@ -35,7 +35,7 @@ Surf packages every browser dependency and control plane into one deployable ima
 - An **Ephemeral Session** is a Session launched without a Profile, backed by temporary storage that is deleted on exit.
 - A **Pinned Session** is a Session started explicitly so it stays alive with zero active clients until stopped.
 - An **Upstream Proxy** is an external HTTP or SOCKS server such as `http://proxy.example:8080` that carries a Session's outbound web traffic.
-- The **Cockpit** is the embedded web interface served by the Gateway for launching, watching and stopping Sessions through **Page View** (single-tab CDP screencast) or **Desktop View** (container-level VNC stream). Whether the Cockpit and Desktop View remain in the first release is open in [D-0011](../decisions/0011-cockpit-and-vnc-scope.md).
+- The **Cockpit** is the embedded web interface served by the Gateway for launching, watching and stopping Sessions through **Page View** (single-tab CDP screencast with navigation controls) or **Desktop View** (container-level VNC stream of the shared Wayland compositor).
 
 Full definitions and lifecycle rules live in [DOMAIN](../engineering/03_DOMAIN.md).
 
@@ -98,12 +98,6 @@ What Surf deliberately doesn't do, to keep its scope clear.
 - **Not a general-purpose Linux desktop.** The Container runs only the display, audio, font and D-Bus services that browsers need (T-01, T-02).
 - **Not a multi-user SaaS control plane.** Authentication is one operator-managed shared secret per Container rather than user accounts, roles or billing tenancy (C-09).
 - **Not a multi-architecture build.** Architectures other than `x86_64-linux` are out of scope (C-11).
-
-## Open questions
-
-Decisions still open that would change scope, journeys or commitments.
-
-- [D-0011 Cockpit and VNC scope for the first release](../decisions/0011-cockpit-and-vnc-scope.md) decides whether the embedded Cockpit UI, Page View and container-level Desktop View remain in the first release, are trimmed or are cut in favor of a pure API.
 
 ## Terms
 

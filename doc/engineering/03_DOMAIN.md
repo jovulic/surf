@@ -61,7 +61,7 @@ A **Client Connection** is an active WebSocket tunnel carrying CDP commands or V
 
 ## Inspection
 
-This group covers the human-facing surfaces built for watching and driving running Sessions. Whether these surfaces remain in the first release is open in [D-0011](../decisions/0011-cockpit-and-vnc-scope.md).
+This group covers the human-facing surfaces built for watching and driving running Sessions ([D-0011](../decisions/0011-cockpit-and-vnc-scope.md)).
 
 The **Cockpit** is the embedded web dashboard served by the Gateway for starting Pinned Sessions, listing active Sessions, choosing a Profile such as `shopping` and opening live views (J-05).
 

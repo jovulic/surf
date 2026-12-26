@@ -10,12 +10,14 @@ Operators deploying Surf inside Podman, Docker or Kubernetes need to set authent
 ## Decision
 
 - Support optional shared-secret authentication via `SURF_SECRET` or `service.secret`, verified through `?token=`, `Authorization: Bearer` header or the HTTP-only `surf_token` cookie, as described in [AUTH](../engineering/07_AUTH.md).
-- Accept runtime environment overrides (`PROXY_URL`, `SURF_SECRET`, `SURF_LOG_LEVEL`, `SURF_LOG_FORMAT`, `SURF_HEADLESS`) alongside an optional mounted JSON config file, as described in [OPERATIONS](../engineering/10_OPERATIONS.md).
+- Accept runtime environment overrides (`PROXY_URL`, `SURF_SECRET`, `SURF_LOG_LEVEL`, `SURF_LOG_FORMAT`, `SURF_HEADLESS` and `SURF_PROFILES_DIR`) alongside an optional mounted JSON config file, as described in [OPERATIONS](../engineering/10_OPERATIONS.md).
+- Default Container deployments to headful execution (`headless` false, rendering on Cage Wayland) unless overridden, while local development config (`pxy/config.json`) defaults to headless execution.
 
 ## Code to change
 
-- Read `SURF_SECRET`, `SURF_LOG_LEVEL`, `SURF_LOG_FORMAT`, `SURF_HEADLESS` and an optional config path override in `pxy/internal/config/config.go`.
-- Wire `conf.Service.ProxyServer` and `conf.Service.Headless` as defaults in `pxy/internal/service/service.go` (`ConnectBrowser`, `ConnectVNC` and `HandleLaunch`).
+- Read `SURF_SECRET`, `SURF_LOG_LEVEL`, `SURF_LOG_FORMAT`, `SURF_HEADLESS`, `SURF_PROFILES_DIR` and an optional config path override in `pxy/internal/config/config.go`.
+- Wire `conf.Service.ProxyServer`, `conf.Service.Headless` and `conf.Service.ProfilesDir` as defaults in `pxy/internal/service/service.go` and `pxy/internal/browser/manager.go` so unit tests use temporary directories instead of `$HOME/.config/surf/profiles/`.
+- Redact `service.secret` in startup logs in `pxy/main.go` and `config.Config`.
 - Remove the unused `config.Desktop` struct in `pxy/internal/config/config.go` and the `desktop` stanza from `img/modules/pxy.nix` and `pxy/config.json`.
 - Change the default baked container log level in `img/modules/pxy.nix` from `DEBUG` to `INFO`.
 

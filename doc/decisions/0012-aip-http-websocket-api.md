@@ -9,10 +9,11 @@ Callers need one consistent API over port `8080` to list Sessions and Profiles, 
 
 ## Decision
 
-- Expose resource-oriented `/v1/` HTTP and WebSocket routes with Google AIP colon-delimited custom methods (`:connect` and `:vnc`) rewritten to slash segments by `RewriteWrapper`, as described in [API](../engineering/04_API.md).
+- Expose a minimal resource-oriented `/v1/` REST and WebSocket API (`POST /v1/browsers`, `GET /v1/browsers`, `GET /v1/browsers/{id}`, `DELETE /v1/browsers/{id}`, `GET /v1/browsers/{id}:connect`, `GET /v1/browsers/{id}:vnc`, `GET /v1/profiles` and `DELETE /v1/profiles/{id}`) with colon-delimited custom methods rewritten by `RewriteWrapper`, as described in [API](../engineering/04_API.md).
 
 ## Code to change
 
+- Add `POST /v1/browsers`, `GET /v1/browsers/:browser_id` and `DELETE /v1/profiles/:profile_id` (returning `409 Conflict` when the Profile is held by an active Session) in `pxy/internal/service/`.
 - Validate `browser_id` and `profile_id` path and query inputs to reject path traversal (`..` and path separators).
 - Restrict or remove arbitrary `extra_args` query-string pass-through in `pxy/internal/service/service.go`.
 

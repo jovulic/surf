@@ -32,7 +32,7 @@ For a new Session, `BrowserManager` allocates a free loopback TCP port and choos
 
 Once acquired, `:connect` requests dial Chromium's browser-level WebSocket URL from `/json/version` (C-07, [D-0014](../decisions/0014-browser-level-cdp-endpoint.md)) and run `ProxyWebSocket` in Go ([D-0003](../decisions/0003-go-gateway-proxy.md)). Two goroutines shuttle frames bidirectionally while inspecting client JSON text messages. Whenever a client sends `Browser.close` or `browser.close`, the proxy returns a synthetic empty JSON-RPC result directly to that client instead of forwarding the command, keeping the shared browser alive (C-05).
 
-Requests to `:vnc` ensure the target Session runs headful and bridge binary WebSocket frames to `wayvnc` on `127.0.0.1:5900` ([D-0005](../decisions/0005-dual-vnc-and-cdp-viewing.md)). Whether `:vnc` remains in the first release is open in [D-0011](../decisions/0011-cockpit-and-vnc-scope.md).
+Requests to `:vnc` ensure the target Session runs headful and bridge binary WebSocket frames to the Container's single `wayvnc` server on `127.0.0.1:5900` ([D-0005](../decisions/0005-dual-vnc-and-cdp-viewing.md), [D-0011](../decisions/0011-cockpit-and-vnc-scope.md)).
 
 ## Release and teardown
 
