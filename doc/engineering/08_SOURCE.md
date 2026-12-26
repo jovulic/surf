@@ -27,7 +27,7 @@ Each subsystem keeps its own `justfile` delegated by the root `justfile`. Detail
 
 All developer tools come from `flake.nix` and `flake.lock`, loaded automatically by direnv via `.envrc`. Agents and CI invoke commands through the dev shell as `nix develop -c just <recipe>`.
 
-The dev shell supplies `just`, `nixfmt`, `go`, `golangci-lint`, `wire`, `templ`, `alloy6`, `openspec` (with telemetry disabled), `podman`, `jq` and `nodejs`. The root `justfile` runs `just check` (`nixfmt --check` on `flake.nix`, `bws/` and `img/`, `golangci-lint` on `pxy/` and `tst/`, and `openspec validate --all --strict`), `just format` (`nixfmt` and `go fmt`), `just test`, `just cit`, `just build`, `just run` and `just model <name>`.
+The dev shell supplies `just`, `nixfmt`, `go`, `golangci-lint`, `wire`, `templ`, `alloy6`, `openspec` (with telemetry disabled), `podman`, `jq`, `nodejs` and `actionlint`. The root `justfile` runs `just check` (`nixfmt --check` on `flake.nix`, `bws/` and `img/`, `golangci-lint` on `pxy/` and `tst/`, `actionlint` on `.github/workflows/`, and `openspec validate --all --strict`), `just format` (`nixfmt` and `go fmt`), `just test`, `just cit`, `just build`, `just run` and `just model <name>`.
 
 ## Local development
 
@@ -38,7 +38,7 @@ Setup and run steps live in the [README](../../README.md). Use `just pxy dev` to
 Surf verifies behavior at three levels.
 
 - Unit tests in `pxy/` (`just test`) run both Node (`node --test`) tests for the embedded Page View CDP client and Go tests exercising `BrowserManager` lifecycles, durable vs ephemeral separation, `Browser.close` interception, authentication middleware, login flow, static assets and the VNC TCP bridge (C-03, C-04, C-05, C-06, C-09).
-- Container integration tests in `tst/` (`just cit`) build the Nix image, load it into Podman and run live CDP, VNC and proxy routing checks against port `8080` (C-01, C-08).
+- Container integration tests in `tst/` (`just cit`) build and load the Nix image once across `core` and `proxy` suites in Podman, verifying OCI metadata, `user-init` `SURF_PROFILES_DIR` handling, `TZ`, non-root UID `1001` daemons, sockets, `execline` `pipeline -w`, absent unused tools, baked `pxy-config.json`, `INFO`-only redacted logs, `SURF_SECRET` authentication, `/health`, live CDP, VNC, a headless browser `noVNC` smoke check, s6 proxy environment files, container-wide `PROXY_URL` routing and per-request `?proxy_server=` override routing against port `8080` (C-01, C-02, C-08, C-09, C-11, T-02, T-03).
 - Formal verification (`just model sessions`) runs [sessions.als](models/sessions.als) with `alloy6` and writes receipts and witnesses under `.alloy/sessions/` (C-03, C-04, C-05, C-06).
 
 ## Code

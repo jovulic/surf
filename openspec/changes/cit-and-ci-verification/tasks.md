@@ -13,9 +13,9 @@
 
 ## 3. Update source, delivery and decision documents
 
-- [ ] 3.1 Update `/doc/engineering/08_SOURCE.md` (`#tooling` for `actionlint`, `#testing` for expanded `just cit` checks with trailing IDs `C-01, C-02, C-08, C-09, C-11, T-02, T-03`) and `/doc/engineering/09_DELIVERY.md#checks` (document `.github/workflows/ci.yml` running `just check` while `just test` and `just cit` stay local).
-- [ ] 3.2 Update `/doc/decisions/0016-repository-tooling-and-commits.md` to list `actionlint` in `## Decision`, and update `/doc/decisions/0017-podman-container-integration-tests.md` (`## Context`, `## Decision`, `## Why`, `## Consequences`) to record `.github/workflows/ci.yml` running `just check` with a link to `D-0016`, explain why `just test` and `just cit` remain local for v1, and remove `## Code to change`.
-- [ ] 3.3 Run `nix develop -c just check` and verify doc style rules (zero semicolons, max 1 colon per sentence, valid links).
+- [x] 3.1 Update `/doc/engineering/08_SOURCE.md` (`#tooling` for `actionlint`, `#testing` for expanded `just cit` checks with trailing IDs `C-01, C-02, C-08, C-09, C-11, T-02, T-03`) and `/doc/engineering/09_DELIVERY.md#checks` (document `.github/workflows/ci.yml` running `just check` while `just test` and `just cit` stay local).
+- [x] 3.2 Update `/doc/decisions/0016-repository-tooling-and-commits.md` to list `actionlint` in `## Decision`, and update `/doc/decisions/0017-podman-container-integration-tests.md` (`## Context`, `## Decision`, `## Why`, `## Consequences`) to record `.github/workflows/ci.yml` running `just check` with a link to `D-0016`, explain why `just test` and `just cit` remain local for v1, and remove `## Code to change`.
+- [x] 3.3 Run `nix develop -c just check` and verify doc style rules (zero semicolons, max 1 colon per sentence, valid links).
 
 ## 4. Before-archive review
 

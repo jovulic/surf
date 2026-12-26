@@ -18,7 +18,7 @@ Nix evaluates and builds three primary outputs for `x86_64-linux` only (C-11, [D
 
 ## Checks
 
-Before merging, contributors run `just check`, `just test` and, for container changes, `just cit` ([SOURCE](08_SOURCE.md#testing), [D-0016](../decisions/0016-repository-tooling-and-commits.md), [D-0017](../decisions/0017-podman-container-integration-tests.md)). The GitHub Actions workflow currently handles releases only and has no pull-request check job yet.
+Before merging, contributors run `just check`, `just test` and, for container changes, `just cit` ([SOURCE](08_SOURCE.md#testing), [D-0016](../decisions/0016-repository-tooling-and-commits.md), [D-0017](../decisions/0017-podman-container-integration-tests.md)). `.github/workflows/ci.yml` runs `nix develop -c just check` on pull requests and pushes to `main` on `ubuntu-latest`, while `just test` and `just cit` run locally.
 
 ## Releases
 
