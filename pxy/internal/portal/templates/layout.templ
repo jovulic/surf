@@ -7,6 +7,7 @@ templ Layout(title string, authenticated bool) {
 			<meta charset="utf-8"/>
 			<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
 			<title>{ title }</title>
+			<link rel="icon" type="image/svg+xml" href="/portal/static/favicon.svg"/>
 			<style>
 				html, body {
 					background-color: #090d16;
@@ -18,10 +19,6 @@ templ Layout(title string, authenticated bool) {
 			</style>
 			<link rel="stylesheet" href="/portal/static/cockpit.css"/>
 			<script src="/portal/static/htmx.min.js"></script>
-			<script type="module">
-				import RFB from 'https://cdn.jsdelivr.net/npm/@novnc/novnc@1.5.0/core/rfb.js';
-				window.RFB = RFB;
-			</script>
 			<script src="/portal/static/cockpit.js"></script>
 		</head>
 		<body>

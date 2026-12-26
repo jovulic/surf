@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
@@ -13,6 +14,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"syscall"
@@ -1157,4 +1159,127 @@ func TestV1BrowserAndProfileAPI(t *testing.T) {
 			}
 		}
 	})
+}
+
+func TestPortalStaticAssetsAndOfflineNoVNC(t *testing.T) {
+	const testSecret = "sk_portal_test_secret"
+	var conf config.Config
+	conf.Service.Secret = testSecret
+	mgr := browser.NewBrowserManager(t.TempDir())
+	p := portal.NewPortal(conf)
+	svc := service.NewService(mgr, p, conf)
+
+	router := gin.New()
+	service.RegisterRoutes(router, svc, conf)
+	srv := httptest.NewServer(service.NewRewriteWrapper(router.Handler()))
+	defer srv.Close()
+
+	noRedirect := &http.Client{
+		CheckRedirect: func(*http.Request, []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+	}
+
+	readBody := func(t *testing.T, resp *http.Response) string {
+		t.Helper()
+		defer func() { _ = resp.Body.Close() }()
+		b, err := io.ReadAll(resp.Body)
+		if err != nil {
+			t.Fatalf("read body: %v", err)
+		}
+		return string(b)
+	}
+
+	// Public static assets and favicon return 200 with Cache-Control without authentication.
+	publicAssets := []struct {
+		path        string
+		contentType string
+		cache       bool
+	}{
+		{path: "/login", cache: false},
+		{path: "/favicon.ico", contentType: "image/svg+xml", cache: true},
+		{path: "/portal/static/favicon.svg", contentType: "image/svg+xml", cache: true},
+		{path: "/portal/static/novnc/core/rfb.js", cache: true},
+		{path: "/portal/static/novnc/vendor/pako/lib/zlib/inflate.js", cache: true},
+	}
+
+	var loginHTML string
+	for _, asset := range publicAssets {
+		resp, err := noRedirect.Get(srv.URL + asset.path)
+		if err != nil {
+			t.Fatalf("GET %s: %v", asset.path, err)
+		}
+		body := readBody(t, resp)
+		if resp.StatusCode != http.StatusOK {
+			t.Errorf("unauthenticated GET %s status = %d, want 200", asset.path, resp.StatusCode)
+		}
+		if asset.contentType != "" && !strings.Contains(resp.Header.Get("Content-Type"), asset.contentType) {
+			t.Errorf("GET %s Content-Type = %q, want substring %q", asset.path, resp.Header.Get("Content-Type"), asset.contentType)
+		}
+		if asset.cache && resp.Header.Get("Cache-Control") != "public, max-age=3600" {
+			t.Errorf("GET %s Cache-Control = %q, want %q", asset.path, resp.Header.Get("Cache-Control"), "public, max-age=3600")
+		}
+		if asset.path == "/login" {
+			loginHTML = body
+		}
+	}
+
+	// Unauthenticated HTML GETs to protected pages redirect to /login.
+	for _, protectedPage := range []string{"/", "/cdp", "/vnc"} {
+		req, _ := http.NewRequest(http.MethodGet, srv.URL+protectedPage, nil)
+		req.Header.Set("Accept", "text/html")
+		resp, err := noRedirect.Do(req)
+		if err != nil {
+			t.Fatalf("unauthenticated GET %s: %v", protectedPage, err)
+		}
+		_ = resp.Body.Close()
+		if resp.StatusCode != http.StatusFound || resp.Header.Get("Location") != "/login" {
+			t.Errorf("unauthenticated GET %s = %d Location=%q, want 302 /login", protectedPage, resp.StatusCode, resp.Header.Get("Location"))
+		}
+	}
+
+	// Authenticated pages return 200 with favicon link and zero external asset URLs.
+	pages := map[string]string{
+		"/login": loginHTML,
+	}
+	for _, page := range []string{"/", "/cdp", "/vnc"} {
+		req, _ := http.NewRequest(http.MethodGet, srv.URL+page, nil)
+		req.Header.Set("Authorization", "Bearer "+testSecret)
+		resp, err := noRedirect.Do(req)
+		if err != nil {
+			t.Fatalf("authenticated GET %s: %v", page, err)
+		}
+		body := readBody(t, resp)
+		if resp.StatusCode != http.StatusOK {
+			t.Errorf("authenticated GET %s status = %d, want 200", page, resp.StatusCode)
+		}
+		pages[page] = body
+	}
+
+	externalAttrRe := regexp.MustCompile(`(?i)(?:src|href)\s*=\s*["']https?://`)
+	externalImportRe := regexp.MustCompile(`(?i)\bimport\b[^;"']*["']https?://`)
+	for page, body := range pages {
+		if !strings.Contains(body, `<link rel="icon" type="image/svg+xml" href="/portal/static/favicon.svg"`) {
+			t.Errorf("page %s missing local SVG favicon link", page)
+		}
+		if strings.Contains(body, "cdn.jsdelivr.net") {
+			t.Errorf("page %s still references cdn.jsdelivr.net", page)
+		}
+		if externalAttrRe.MatchString(body) {
+			t.Errorf("page %s contains external src/href URL", page)
+		}
+		if externalImportRe.MatchString(body) {
+			t.Errorf("page %s contains external ES import URL", page)
+		}
+	}
+
+	if strings.Contains(pages["/"], "novnc/core/rfb.js") {
+		t.Error("Cockpit / should not eagerly import novnc/core/rfb.js")
+	}
+	if strings.Contains(pages["/login"], "novnc/core/rfb.js") {
+		t.Error("Login /login should not eagerly import novnc/core/rfb.js")
+	}
+	if !strings.Contains(pages["/vnc"], `import RFB from "/portal/static/novnc/core/rfb.js"`) {
+		t.Error("Standalone /vnc must import /portal/static/novnc/core/rfb.js")
+	}
 }

@@ -3,6 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <title>VNC Desktop Viewer</title>
+    <link rel="icon" type="image/svg+xml" href="/portal/static/favicon.svg" />
     <style>
       body {
         margin: 0;
@@ -73,9 +74,9 @@
     </div>
     <div id="log">Log: Preparing noVNC RFB client...</div>
 
-    <!-- Import noVNC client module directly -->
+    <!-- Import vendored local noVNC client module directly -->
     <script type="module">
-      import RFB from 'https://cdn.jsdelivr.net/npm/@novnc/novnc@1.5.0/core/rfb.js';
+      import RFB from "/portal/static/novnc/core/rfb.js";
       window.RFB = RFB; // Make available globally for vnc_viewer.js
     </script>
     <script src="/portal/static/vnc_viewer.js"></script>

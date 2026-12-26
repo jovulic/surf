@@ -6,6 +6,8 @@ import (
 	"embed"
 	"io/fs"
 	"net/http"
+	"path"
+	"strings"
 
 	"github.com/a-h/templ"
 	"github.com/gin-gonic/gin"
@@ -16,7 +18,9 @@ import (
 	"github.com/jovulic/surf/pxy/internal/portal/vnc"
 )
 
-//go:embed static/*
+const staticCacheControl = "public, max-age=3600"
+
+//go:embed static
 var staticFS embed.FS
 
 // Portal orchestrates the VNC and CDP interactive web interfaces.
@@ -56,13 +60,35 @@ func (p *Portal) ServeVNCViewer(c *gin.Context) {
 	p.serveHTML(c, "static/vnc_viewer.html")
 }
 
+// ServeFavicon serves the embedded SVG favicon at /favicon.ico.
+func (p *Portal) ServeFavicon(c *gin.Context) {
+	data, err := staticFS.ReadFile("static/favicon.svg")
+	if err != nil {
+		c.AbortWithStatus(http.StatusInternalServerError)
+		return
+	}
+	c.Header("Cache-Control", staticCacheControl)
+	c.Data(http.StatusOK, "image/svg+xml", data)
+}
+
 // RegisterStaticFS registers the static assets file server on the Gin engine.
 func (p *Portal) RegisterStaticFS(router *gin.Engine) {
 	sub, err := fs.Sub(staticFS, "static")
 	if err != nil {
 		panic(err)
 	}
-	router.StaticFS("/portal/static", http.FS(sub))
+	fileServer := http.StripPrefix("/portal/static", http.FileServer(http.FS(sub)))
+	handler := func(c *gin.Context) {
+		rel := strings.TrimPrefix(path.Clean("/"+c.Param("filepath")), "/")
+		if rel != "" && rel != "." {
+			if info, statErr := fs.Stat(sub, rel); statErr == nil && !info.IsDir() {
+				c.Header("Cache-Control", staticCacheControl)
+			}
+		}
+		fileServer.ServeHTTP(c.Writer, c.Request)
+	}
+	router.GET("/portal/static/*filepath", handler)
+	router.HEAD("/portal/static/*filepath", handler)
 }
 
 // Proxy bridges a client WebSocket connection to the local wayvnc server.

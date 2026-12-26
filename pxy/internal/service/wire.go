@@ -20,6 +20,7 @@ var WireSet = wire.NewSet(
 func RegisterRoutes(router *gin.Engine, h *Service, conf config.Config) {
 	router.GET("/health", h.Health)
 	router.GET("/metrics", gin.WrapH(promhttp.Handler()))
+	router.GET("/favicon.ico", h.portal.ServeFavicon)
 
 	// Mount the Portal static asset file server publicly for stylesheet and script access.
 	h.portal.RegisterStaticFS(router)
