@@ -19,7 +19,7 @@ Requests use `/v1/` for programmatic resources and `/portal/` for Cockpit HTML f
 
 ## Access
 
-Public routes are limited to `/health`, `/metrics`, `/login`, `/logout` and `/portal/static/*`. All `/v1/`, Cockpit and tunnel routes require the configured shared secret when one is set (C-09). Credential checks and redirects are described in [AUTH](07_AUTH.md).
+Public routes are limited to `/health`, `/metrics`, `/favicon.ico`, `/login`, `/logout` and `/portal/static/*`. All `/v1/`, Cockpit and tunnel routes require the configured shared secret when one is set (C-09). Credential checks and redirects are described in [AUTH](07_AUTH.md).
 
 ## Reads
 

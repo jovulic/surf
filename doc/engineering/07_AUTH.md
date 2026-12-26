@@ -16,7 +16,7 @@ flowchart LR
 
 ## Authentication
 
-When no secret is configured, all protected routes allow traffic directly for trusted local networks. When a secret is set, `AuthMiddleware` guards every `/v1/`, Cockpit, viewer and `/portal/*` action route while leaving `/health`, `/metrics`, `/login`, `/logout` and `/portal/static/*` public.
+When no secret is configured, all protected routes allow traffic directly for trusted local networks. When a secret is set, `AuthMiddleware` guards every `/v1/`, Cockpit, viewer and `/portal/*` action route while leaving `/health`, `/metrics`, `/favicon.ico`, `/login`, `/logout` and `/portal/static/*` public.
 
 Three credential carriers are checked in order so both automation drivers and interactive browsers work cleanly.
 

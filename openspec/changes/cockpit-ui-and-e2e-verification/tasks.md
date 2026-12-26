@@ -15,8 +15,8 @@
 
 ## 3. Update documents and clear decisions
 
-- [ ] 3.1 Update `/doc/engineering/04_API.md#access` and `/doc/engineering/07_AUTH.md#authentication` to list public `/favicon.ico`, update `/doc/engineering/05_APP.md` (`#serving`, `#requests`, `#structure`) for `cdp_client.js`, `favicon.svg`/`/favicon.ico`, `Cache-Control`, lazy `noVNC`, Page View navigation, and headless Desktop View messaging, update `/doc/engineering/08_SOURCE.md` and `/doc/decisions/0016-repository-tooling-and-commits.md` for `pkgs.nodejs` / `node --test`, record the `noVNC` `1.7.0` subset/source/git-copy rationale in `/doc/decisions/0011-cockpit-and-vnc-scope.md`, and remove the resolved `## Code to change` sections from `D-0011` and `D-0013`.
-- [ ] 3.2 Run doc style/link verification and `nix develop -c just check`, confirming all pass.
+- [x] 3.1 Update `/doc/engineering/04_API.md#access` and `/doc/engineering/07_AUTH.md#authentication` to list public `/favicon.ico`, update `/doc/engineering/05_APP.md` (`#serving`, `#requests`, `#structure`) for `cdp_client.js`, `favicon.svg`/`/favicon.ico`, `Cache-Control`, lazy `noVNC`, Page View navigation, and headless Desktop View messaging, update `/doc/engineering/08_SOURCE.md` and `/doc/decisions/0016-repository-tooling-and-commits.md` for `pkgs.nodejs` / `node --test`, record the `noVNC` `1.7.0` subset/source/git-copy rationale in `/doc/decisions/0011-cockpit-and-vnc-scope.md`, and remove the resolved `## Code to change` sections from `D-0011` and `D-0013`.
+- [x] 3.2 Run doc style/link verification and `nix develop -c just check`, confirming all pass.
 
 ## 4. Review before archive
 

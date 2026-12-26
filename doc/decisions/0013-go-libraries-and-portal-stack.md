@@ -14,11 +14,6 @@ The Go Gateway needs libraries for HTTP routing, dependency injection, WebSocket
 - Use Kong for CLI parsing and `graterm` for graceful shutdown, as described in [SOURCE](../engineering/08_SOURCE.md).
 - Use Templ and HTMX for the embedded Cockpit UI, as described in [APP](../engineering/05_APP.md).
 
-## Code to change
-
-- Remove the empty stub file `pxy/internal/portal/cdp/handler.go`.
-- If the Cockpit remains under [D-0011](0011-cockpit-and-vnc-scope.md), vendor `noVNC` locally instead of loading it from `cdn.jsdelivr.net`.
-
 ## Why
 
 - Gin provides minimal, low-allocation HTTP routing with straightforward middleware support.

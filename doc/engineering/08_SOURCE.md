@@ -27,7 +27,7 @@ Each subsystem keeps its own `justfile` delegated by the root `justfile`. Detail
 
 All developer tools come from `flake.nix` and `flake.lock`, loaded automatically by direnv via `.envrc`. Agents and CI invoke commands through the dev shell as `nix develop -c just <recipe>`.
 
-The dev shell supplies `just`, `nixfmt`, `go`, `golangci-lint`, `wire`, `templ`, `alloy6`, `openspec` (with telemetry disabled), `podman` and `jq`. The root `justfile` runs `just check` (`nixfmt --check` on `flake.nix`, `bws/` and `img/`, `golangci-lint` on `pxy/` and `tst/`, and `openspec validate --all --strict`), `just format` (`nixfmt` and `go fmt`), `just test`, `just cit`, `just build`, `just run` and `just model <name>`.
+The dev shell supplies `just`, `nixfmt`, `go`, `golangci-lint`, `wire`, `templ`, `alloy6`, `openspec` (with telemetry disabled), `podman`, `jq` and `nodejs`. The root `justfile` runs `just check` (`nixfmt --check` on `flake.nix`, `bws/` and `img/`, `golangci-lint` on `pxy/` and `tst/`, and `openspec validate --all --strict`), `just format` (`nixfmt` and `go fmt`), `just test`, `just cit`, `just build`, `just run` and `just model <name>`.
 
 ## Local development
 
@@ -37,7 +37,7 @@ Setup and run steps live in the [README](../../README.md). Use `just pxy dev` to
 
 Surf verifies behavior at three levels.
 
-- Unit tests in `pxy/` (`just test`) exercise `BrowserManager` lifecycles, durable vs ephemeral separation, `Browser.close` interception, authentication middleware, login flow, static assets and the VNC TCP bridge (C-03, C-04, C-05, C-06, C-09).
+- Unit tests in `pxy/` (`just test`) run both Node (`node --test`) tests for the embedded Page View CDP client and Go tests exercising `BrowserManager` lifecycles, durable vs ephemeral separation, `Browser.close` interception, authentication middleware, login flow, static assets and the VNC TCP bridge (C-03, C-04, C-05, C-06, C-09).
 - Container integration tests in `tst/` (`just cit`) build the Nix image, load it into Podman and run live CDP, VNC and proxy routing checks against port `8080` (C-01, C-08).
 - Formal verification (`just model sessions`) runs [sessions.als](models/sessions.als) with `alloy6` and writes receipts and witnesses under `.alloy/sessions/` (C-03, C-04, C-05, C-06).
 

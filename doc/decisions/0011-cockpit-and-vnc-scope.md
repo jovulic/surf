@@ -10,14 +10,8 @@ The repository embeds a Templ and HTMX Cockpit (`/`), standalone `/cdp` and `/vn
 ## Decision
 
 - Keep the embedded Cockpit UI (`/`), Page View and container-level Desktop View (`wayvnc` over `:vnc`) for the first release, as described in [APP](../engineering/05_APP.md) and [CONTAINER](../engineering/11_CONTAINER.md).
-- Vendor `noVNC` locally into `pxy/internal/portal/static/` so the Cockpit makes zero external CDN requests.
+- Vendor `noVNC` `1.7.0` (`core/`, `vendor/pako/` and license files) into `pxy/internal/portal/static/novnc/` from locked `nixpkgs#novnc.src` so the Cockpit makes zero external CDN requests and requires no Node build step.
 - Document Desktop View explicitly as a container-wide view over the single Cage compositor rather than per-Session isolated desktops.
-
-## Code to change
-
-- Vendor `noVNC` locally and remove `cdn.jsdelivr.net` imports from `pxy/internal/portal/templates/layout.templ` and `pxy/internal/portal/static/vnc_viewer.html`.
-- Add basic Page View URL navigation controls (URL bar, back, forward and reload) in `cockpit.js` and `cdp_viewer.js`.
-- Reset the Cockpit viewport cleanly when an attached Session stops, reposition the toast so it does not cover the `Copy` button, improve empty-state vertical alignment and helper text contrast and serve a favicon.
 
 ## Why
 
@@ -38,3 +32,4 @@ The repository embeds a Templ and HTMX Cockpit (`/`), standalone `/cdp` and `/vn
 ## Notes
 
 - All `:vnc` connections bridge to one shared `wayvnc` server on `127.0.0.1:5900` attached to the single Cage compositor.
+- The vendored `noVNC` `1.7.0` subset is copied into git from `nixpkgs#novnc.src` (`core/`, `vendor/pako/`, `LICENSE.txt`, `AUTHORS` and `docs/LICENSE.MPL-2.0`) rather than fetched or built at compile time, keeping Go builds self-contained without a Node build step.

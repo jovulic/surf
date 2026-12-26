@@ -9,7 +9,7 @@ Contributors and coding agents need pinned tool versions, one standard verificat
 
 ## Decision
 
-- Provide developer tools through the root Nix flake dev shell loaded via direnv, including `just`, `nixfmt`, `go`, `golangci-lint`, `wire`, `templ`, `alloy6` and `openspec` (with telemetry disabled), as described in [SOURCE](../engineering/08_SOURCE.md).
+- Provide developer tools through the root Nix flake dev shell loaded via direnv, including `just`, `nixfmt`, `go`, `golangci-lint`, `wire`, `templ`, `alloy6`, `openspec` (with telemetry disabled) and `nodejs` (for JavaScript unit tests without a frontend build step), as described in [SOURCE](../engineering/08_SOURCE.md).
 - Run common workflows through root `justfile` recipes (`just check`, `just format`, `just test`, `just cit`, `just model`).
 - Plan behavior and code changes with OpenSpec in `openspec/`, and use three-letter Conventional Commit types including `spc`.
 
