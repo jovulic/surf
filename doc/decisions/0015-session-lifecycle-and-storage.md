@@ -29,7 +29,7 @@ The Gateway launches Chromium processes on demand inside one Container. Unneeded
 ## Consequences
 
 - First connection to a cold Session waits for Chromium startup and CDP readiness.
-- Operators mounting persistent storage must back `~/.config/surf/profiles` with a writable volume.
+- Operators mounting persistent storage must back the durable Profiles directory (`~/.config/surf/profiles` by default, or the configured override path) with a writable volume.
 
 ## Deferred
 

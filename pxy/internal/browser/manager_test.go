@@ -169,6 +169,8 @@ func TestBrowserManager_Launch_Pinned(t *testing.T) {
 
 func TestBrowserManager_DurableAndAnonymousProfiles(t *testing.T) {
 	ctx := context.Background()
+	fakeHome := t.TempDir()
+	t.Setenv("HOME", fakeHome)
 	customDir := t.TempDir()
 	bm := NewBrowserManager(customDir)
 
@@ -195,6 +197,10 @@ func TestBrowserManager_DurableAndAnonymousProfiles(t *testing.T) {
 	profiles := bm.ListDurableProfiles(ctx)
 	if len(profiles) != 1 || profiles[0] != "my-persistent-profile" {
 		t.Errorf("ListDurableProfiles = %v, want [my-persistent-profile]", profiles)
+	}
+	defaultDir := filepath.Join(fakeHome, ".config", "surf", "profiles")
+	if _, err := os.Stat(defaultDir); !os.IsNotExist(err) {
+		t.Errorf("expected default profiles dir %s to remain untouched, err=%v", defaultDir, err)
 	}
 
 	// Verify collision detection: another session cannot claim the same profile simultaneously
@@ -289,11 +295,43 @@ func TestBrowserManager_ProfilesDirValidationAndErrors(t *testing.T) {
 		}
 	})
 
+	t.Run("read-only directory rejected", func(t *testing.T) {
+		if os.Geteuid() == 0 {
+			t.Skip("root ignores directory write mode checks")
+		}
+		dir := filepath.Join(t.TempDir(), "readonly")
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatalf("mkdir: %v", err)
+		}
+		if err := os.Chmod(dir, 0o500); err != nil {
+			t.Fatalf("chmod 0500: %v", err)
+		}
+		t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+
+		bm := NewBrowserManager(dir)
+		if err := bm.ValidateProfilesDir(); err == nil {
+			t.Fatal("expected ValidateProfilesDir to reject read-only directory")
+		}
+	})
+
 	t.Run("missing HOME fails instead of falling back to TempDir", func(t *testing.T) {
 		t.Setenv("HOME", "")
+		var buf bytes.Buffer
+		logger := slog.New(slog.NewTextHandler(&buf, nil))
+		ctx := slogctx.NewCtx(context.Background(), logger)
+
 		bm := NewBrowserManager("")
 		if _, err := bm.durableProfilesDir(); err == nil {
 			t.Fatal("expected error when profilesDir is empty and HOME is unset")
+		}
+		if _, err := bm.GetOrCreate(ctx, ProfileConfig{ID: "no-home", ProfileID: "p1", Headless: true}); err == nil {
+			t.Fatal("expected GetOrCreate to fail when profilesDir is empty and HOME is unset")
+		}
+		if profiles := bm.ListDurableProfiles(ctx); len(profiles) != 0 {
+			t.Errorf("expected empty profiles slice, got %v", profiles)
+		}
+		if !strings.Contains(buf.String(), "failed to resolve durable profiles directory") {
+			t.Errorf("expected warning log for missing HOME, got %q", buf.String())
 		}
 	})
 }

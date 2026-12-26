@@ -38,7 +38,7 @@ Operators upgrade by pulling a new immutable image tag and recreating the contai
 
 ## Observability
 
-The image declares a container `HEALTHCHECK` polling `GET http://localhost:8080/health` every 10 seconds. Prometheus scrapes `GET /metrics` for `surf_active_sessions`. Structured `log/slog` records write to stdout, and `s6-overlay` prefixes each line with its supervising service name such as `[pxy]` or `[cage]`. Startup config logs redact `service.secret` and proxy URL credentials, and request logs redact `token` query parameters.
+The image declares a container `HEALTHCHECK` polling `GET http://localhost:8080/health` every 10 seconds. Prometheus scrapes `GET /metrics` for `surf_active_sessions`. Structured `log/slog` records write to stdout, and `s6-overlay` prefixes each line with its supervising service name such as `[pxy]` or `[cage]`. Startup config logs redact `service.secret` and proxy URL passwords, and request logs redact `token` query parameters.
 
 ## Decisions
 

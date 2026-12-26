@@ -120,7 +120,7 @@ func (bm *BrowserManager) GetOrCreate(ctx context.Context, cfg ProfileConfig) (*
 	// - Ephemeral by default: placed under os.TempDir() (e.g. /tmp/surf-ephemeral-{session_id}) to avoid
 	//   disk bloat and leverage tmpfs. Cleaned up immediately when the session ends.
 	// - Durable by intention: when a ProfileID is explicitly specified, persistent state is preserved
-	//   under ~/.config/surf/profiles/{ProfileID}.
+	//   under profilesDir/{ProfileID} when configured, defaulting to ~/.config/surf/profiles/{ProfileID}.
 	var profileDir string
 	isEphemeral := cfg.ProfileID == ""
 	if isEphemeral {

@@ -275,4 +275,17 @@ func TestConfig_LogValueRedaction(t *testing.T) {
 	if decoded.Config.Service.Secret != "" {
 		t.Errorf("empty secret logged as %q, want empty string", decoded.Config.Service.Secret)
 	}
+
+	buf.Reset()
+	cfg.Service.ProxyServer = "http://user:badpass@[::1"
+	logger.Info("startup", slog.Any("config", cfg))
+	if strings.Contains(buf.String(), "badpass") {
+		t.Errorf("log output leaked credentials from invalid proxy URL: %s", buf.String())
+	}
+	if err := json.Unmarshal(buf.Bytes(), &decoded); err != nil {
+		t.Fatalf("decode invalid proxy URL log: %v", err)
+	}
+	if decoded.Config.Service.ProxyServer != "[INVALID_URL]" {
+		t.Errorf("invalid proxyServer logged as %q, want [INVALID_URL]", decoded.Config.Service.ProxyServer)
+	}
 }

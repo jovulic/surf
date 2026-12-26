@@ -12,7 +12,7 @@ Operators deploying Surf inside Podman, Docker or Kubernetes need to set authent
 - Support optional shared-secret authentication via `SURF_SECRET` or `service.secret`, verified through `?token=`, `Authorization: Bearer` header or the HTTP-only `surf_token` cookie, as described in [AUTH](../engineering/07_AUTH.md).
 - Accept runtime environment overrides (`SURF_CONFIG`, `PROXY_URL`, `SURF_SECRET`, `SURF_LOG_LEVEL`, `SURF_LOG_FORMAT`, `SURF_HEADLESS` and `SURF_PROFILES_DIR`) alongside an optional mounted JSON config file (with `SURF_CONFIG` overriding `--config` and supporting `-` for stdin), as described in [OPERATIONS](../engineering/10_OPERATIONS.md).
 - Default Container deployments to headful execution (`headless` false, rendering on Cage Wayland) unless overridden, while local development config (`pxy/config.json`) defaults to headless execution.
-- Redact `service.secret` and proxy URL credentials in startup config logs, and redact `?token=` query values in request logs, as described in [OPERATIONS](../engineering/10_OPERATIONS.md#observability).
+- Redact `service.secret` and proxy URL passwords in startup config logs, and redact `?token=` query values in request logs, as described in [OPERATIONS](../engineering/10_OPERATIONS.md#observability).
 
 ## Why
 

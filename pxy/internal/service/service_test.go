@@ -257,6 +257,25 @@ func TestLoginFlow(t *testing.T) {
 	if authCookie.SameSite != http.SameSiteLaxMode {
 		t.Errorf("expected login cookie SameSite=Lax, got %v", authCookie.SameSite)
 	}
+	if authCookie.MaxAge != 3600*24*7 {
+		t.Errorf("expected login cookie MaxAge=%d, got %d", 3600*24*7, authCookie.MaxAge)
+	}
+
+	// 3b. GET /login with matching cookie redirects to /, mismatched cookie renders login page.
+	req, _ = http.NewRequest(http.MethodGet, "/login", nil)
+	req.AddCookie(authCookie)
+	rr = httptest.NewRecorder()
+	router.ServeHTTP(rr, req)
+	if rr.Code != http.StatusSeeOther || rr.Header().Get("Location") != "/" {
+		t.Errorf("expected authenticated GET /login to redirect 303 to /, got %d %q", rr.Code, rr.Header().Get("Location"))
+	}
+	req, _ = http.NewRequest(http.MethodGet, "/login", nil)
+	req.AddCookie(&http.Cookie{Name: "surf_token", Value: "wrong-secret"})
+	rr = httptest.NewRecorder()
+	router.ServeHTTP(rr, req)
+	if rr.Code != http.StatusOK {
+		t.Errorf("expected mismatched cookie GET /login to return 200, got %d", rr.Code)
+	}
 
 	// 4. GET / with auth cookie renders dashboard
 	req, _ = http.NewRequest(http.MethodGet, "/", nil)
@@ -500,12 +519,16 @@ func TestDashboardHeadlessCheckbox(t *testing.T) {
 			}
 
 			body := rr.Body.String()
-			if !strings.Contains(body, `<input type="hidden" name="headless" value="false"`) {
+			hiddenIdx := strings.Index(body, `<input type="hidden" name="headless" value="false"`)
+			if hiddenIdx == -1 {
 				t.Errorf("dashboard missing hidden headless=false input: %s", body)
 			}
 			checkboxIdx := strings.Index(body, `id="headless"`)
 			if checkboxIdx == -1 {
 				t.Fatal("dashboard missing headless checkbox")
+			}
+			if hiddenIdx != -1 && hiddenIdx >= checkboxIdx {
+				t.Errorf("expected hidden headless=false input (idx %d) before checkbox (idx %d)", hiddenIdx, checkboxIdx)
 			}
 			tagEnd := strings.Index(body[checkboxIdx:], ">")
 			tag := body[checkboxIdx : checkboxIdx+tagEnd]
@@ -596,6 +619,20 @@ func TestServiceDefaultsAndOverrides(t *testing.T) {
 		}
 		bm.Terminate(context.Background(), "s-form-wins")
 
+		// Query-only headless=false overrides default headless=true.
+		resp, err = http.PostForm(srv.URL+"/portal/launch?headless=false", url.Values{
+			"session_id": {"s-query-false"},
+		})
+		if err != nil {
+			t.Fatalf("launch query false: %v", err)
+		}
+		_ = resp.Body.Close()
+		args = readFakeArgv(t, argvFile)
+		if slices.Contains(args, "--headless=new") {
+			t.Errorf("expected query headless=false to override default true, got %v", args)
+		}
+		bm.Terminate(context.Background(), "s-query-false")
+
 		// Case-insensitive "ON" with whitespace enables headless.
 		resp, err = http.PostForm(srv.URL+"/portal/launch", url.Values{
 			"session_id": {"s-on"},
@@ -627,6 +664,25 @@ func TestServiceDefaultsAndOverrides(t *testing.T) {
 		if err := json.NewDecoder(resp.Body).Decode(&errBody); err != nil || errBody["error"] == "" {
 			t.Errorf("expected JSON error body, got %v (err=%v)", errBody, err)
 		}
+	})
+
+	t.Run("HandleLaunch honors defaultHeadless=false when omitted", func(t *testing.T) {
+		bm, srv := newServer(t, false, "")
+		defer bm.ShutdownAll(context.Background())
+
+		resp, err := http.PostForm(srv.URL+"/portal/launch", url.Values{"session_id": {"s-headful-default"}})
+		if err != nil {
+			t.Fatalf("launch headful default: %v", err)
+		}
+		_ = resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("status = %d, want 200", resp.StatusCode)
+		}
+		args := readFakeArgv(t, argvFile)
+		if slices.Contains(args, "--headless=new") {
+			t.Errorf("expected headful default without --headless=new, got %v", args)
+		}
+		bm.Terminate(context.Background(), "s-headful-default")
 	})
 
 	t.Run("ConnectBrowser defaults, overrides and invalid bool", func(t *testing.T) {

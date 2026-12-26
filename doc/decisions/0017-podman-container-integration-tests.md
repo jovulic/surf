@@ -17,6 +17,7 @@ Unit tests in `pxy/` verify proxy logic and local Chromium launches, but they ca
 - Verify `TZ` (`/etc/localtime`) and the six proxy env files in `/run/s6/container_environment`.
 - Verify `/home/surf/.config/surf/profiles` (`1001:1001`), `/run/user/surf` (`1001:1001`, `0700`), UID `1001` across all seven application daemons, and `/run/dbus/system_bus_socket`, `/run/user/surf/bus` and `/run/user/surf/wayland-0` socket accessibility as `surf`.
 - Verify `execline` `pipeline -w` non-zero exit preservation, `podman image inspect` metadata (`8080/tcp`, `/run` excluded from `Volumes`, `GST_PLUGIN_SYSTEM_PATH_1_0` absent, `HEALTHCHECK`, `amd64`), absent `wlrctl` and `gst-launch-1.0`, `INFO` default logs and `GET /health` HTTP `200`.
+- Verify Container `user-init` creates and owns an absolute `SURF_PROFILES_DIR` as `1001:1001` non-recursively and skips relative paths.
 - Pass `SURF_SECRET` into the test container once [D-0009](0009-runtime-config-and-auth.md) is implemented, and add a CI workflow job running `nix develop -c just check`.
 
 ## Why
