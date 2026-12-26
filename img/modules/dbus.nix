@@ -85,6 +85,7 @@ let
       chmod 1777 /tmp
       mkdir -p /run/dbus
       if [ ! -s /etc/machine-id ]; then
+        rm -f /etc/machine-id
         ${pkgs.dbus}/bin/dbus-uuidgen --ensure=/etc/machine-id
       fi
     '';
@@ -118,7 +119,6 @@ let
   dbusRoot = pkgs.runCommand "dbus-root" { } ''
     mkdir -p $out/var/lib/dbus
     mkdir -p $out/etc
-    touch $out/etc/machine-id
     ln -s /etc/machine-id $out/var/lib/dbus/machine-id
   '';
 in
