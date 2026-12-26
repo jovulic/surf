@@ -18,10 +18,10 @@
 
 ## 3. Update integration tests and verify built Container image
 
-- [ ] 3.1 Remove `-p 9222:9222` from `podman run` arguments in `tst/orchestrate.go`.
-- [ ] 3.2 Run `nix develop -c just cit` and confirm both core (CDP and VNC) and proxy integration suites pass.
-- [ ] 3.3 Run `podman image inspect` plus a dedicated temporary Container with `TZ=America/New_York` and `PROXY_URL=http://proxy.example:8080` (cleaned up afterward) to verify every scenario in `specs/container-runtime/spec.md`: `surf` (`1001`) ownership of all seven app daemons, `/run/dbus/system_bus_socket`, `/run/user/surf/bus` (matching `DBUS_SESSION_BUS_ADDRESS`), `/run/user/surf/wayland-0`, `/home/surf/.config/surf/profiles` (`1001:1001`), `/run/user/surf` (`0700`), `/etc/fonts/fonts.conf` + non-colliding font subdirs + `/var/cache/fontconfig/*.cache-*`, `/etc/localtime` -> `America/New_York`, all six proxy files in `/run/s6/container_environment`, `ExposedPorts` only `8080/tcp`, `Volumes` excluding `/run`, `amd64`, absent `GST_PLUGIN_SYSTEM_PATH_1_0` / `wlrctl` / `gst-launch-1.0`, `HEALTHCHECK`, `INFO` default logs without `desktop`, `GET /health` `200`, and `execline` `pipeline -w` returning non-zero on failure.
-- [ ] 3.4 Run `nix develop -c just check` and confirm it passes.
+- [x] 3.1 Remove `-p 9222:9222` from `podman run` arguments in `tst/orchestrate.go`.
+- [x] 3.2 Run `nix develop -c just cit` and confirm both core (CDP and VNC) and proxy integration suites pass.
+- [x] 3.3 Run `podman image inspect` plus a dedicated temporary Container with `TZ=America/New_York` and `PROXY_URL=http://proxy.example:8080` (cleaned up afterward) to verify every scenario in `specs/container-runtime/spec.md`: `surf` (`1001`) ownership of all seven app daemons, `/run/dbus/system_bus_socket`, `/run/user/surf/bus` (matching `DBUS_SESSION_BUS_ADDRESS`), `/run/user/surf/wayland-0`, `/home/surf/.config/surf/profiles` (`1001:1001`), `/run/user/surf` (`0700`), `/etc/fonts/fonts.conf` + non-colliding font subdirs + `/var/cache/fontconfig/*.cache-*`, `/etc/localtime` -> `America/New_York`, all six proxy files in `/run/s6/container_environment`, `ExposedPorts` only `8080/tcp`, `Volumes` excluding `/run`, `amd64`, absent `GST_PLUGIN_SYSTEM_PATH_1_0` / `wlrctl` / `gst-launch-1.0`, `HEALTHCHECK`, `INFO` default logs without `desktop`, `GET /health` `200`, and `execline` `pipeline -w` returning non-zero on failure.
+- [x] 3.4 Run `nix develop -c just check` and confirm it passes.
 
 ## 4. Update decisions
 
