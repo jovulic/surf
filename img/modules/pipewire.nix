@@ -12,10 +12,25 @@ let
   pwService = s6service.build {
     inherit name;
     runScript = ''
-      s6-setuidgid ${user.user.name} pipewire
+      set -eu
+      ready=0
+      for _ in $(seq 1 50); do
+        if [ -S "$XDG_RUNTIME_DIR/bus" ] && [ -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" ]; then
+          ready=1
+          break
+        fi
+        sleep 0.2
+      done
+      if [ "$ready" -ne 1 ]; then
+        echo "Timed out waiting for D-Bus session or Wayland socket" >&2
+        exit 1
+      fi
+
+      exec s6-setuidgid ${user.user.name} pipewire
     '';
     dependencies = [
       dbus.service.name
+      dbus.sessionService.name
       cage.service.name
     ];
   };
@@ -23,7 +38,7 @@ let
   wpService = s6service.build {
     name = "wireplumber";
     runScript = ''
-      s6-setuidgid ${user.user.name} wireplumber
+      exec s6-setuidgid ${user.user.name} wireplumber
     '';
     dependencies = [ pwService.name ];
   };
@@ -31,7 +46,7 @@ let
   pulseService = s6service.build {
     name = "pipewire-pulse";
     runScript = ''
-      s6-setuidgid ${user.user.name} pipewire-pulse
+      exec s6-setuidgid ${user.user.name} pipewire-pulse
     '';
     dependencies = [ pwService.name ];
   };
@@ -46,7 +61,6 @@ in
         wpService
         pulseService
       ];
-      exec = "";
     };
   };
 }

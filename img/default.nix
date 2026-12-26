@@ -37,7 +37,7 @@ let
     browserPkg = resolvedBrowserPkg;
   };
 
-  # A small derivation to ensure /tmp exists with correct permissions.
+  # Ensure /tmp exists with sticky world-writable permissions.
   tmpDir = pkgs.runCommand "tmp-dir" { } ''
     mkdir -p $out/tmp
     chmod 1777 $out/tmp
@@ -53,12 +53,6 @@ pkgs.dockerTools.streamLayeredImage {
 
   contents = [
     pkgs.dockerTools.caCertificates
-    pkgs.gst_all_1.gstreamer
-    pkgs.gst_all_1.gst-plugins-base
-    pkgs.gst_all_1.gst-plugins-good
-    pkgs.gst_all_1.gst-plugins-bad
-    pkgs.gst_all_1.gst-plugins-ugly
-    pkgs.gst_all_1.gst-libav
     tmpDir
   ]
   ++ mergeContainerPaths modules.enabledModules;
@@ -70,11 +64,9 @@ pkgs.dockerTools.streamLayeredImage {
     };
     ExposedPorts = {
       "8080/tcp" = { };
-      "9222/tcp" = { };
     };
     Volumes = {
       "/tmp" = { };
-      "/run" = { };
     };
     Healthcheck = {
       Test = [
@@ -89,7 +81,6 @@ pkgs.dockerTools.streamLayeredImage {
     Env = [
       "PATH=${modules.s6.container.config.path}:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
       "TZ=Etc/UTC"
-      "GST_PLUGIN_SYSTEM_PATH_1_0=/lib/gstreamer-1.0"
     ]
     ++ lib.mapAttrsToList (k: v: "${k}=${v}") (mergeContainerEnv modules.enabledModules);
     Entrypoint = [ "/init" ];

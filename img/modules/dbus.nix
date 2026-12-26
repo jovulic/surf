@@ -2,16 +2,19 @@
   pkgs,
   s6service,
   s6oneshot,
+  user,
+  proxy,
+  timezone,
   ...
 }:
 let
   name = "dbus";
+  sessionName = "${name}-session";
 
   dbusSystemConf = pkgs.writeText "dbus-system.conf" ''
     <?xml version="1.0" encoding="UTF-8"?>
     <busconfig>
       <type>system</type>
-      <pidfile>/run/dbus/pid</pidfile>
       <auth>EXTERNAL</auth>
       <listen>unix:path=/run/dbus/system_bus_socket</listen>
 
@@ -42,12 +45,13 @@ let
       </policy>
     </busconfig>
   '';
+
   dbusSessionConf = pkgs.writeText "dbus-session.conf" ''
     <?xml version="1.0" encoding="UTF-8"?>
     <busconfig>
       <type>session</type>
       <keep_umask/>
-      <listen>unix:tmpdir=/tmp</listen>
+      <listen>unix:path=${user.user.xdgRuntimeDir}/bus</listen>
       <auth>EXTERNAL</auth>
       <standard_session_servicedirs/>
       <policy context="default">
@@ -61,10 +65,10 @@ let
       <limit name="max_outgoing_bytes">1000000000</limit>
       <limit name="max_outgoing_unix_fds">250000000</limit>
       <limit name="max_message_size">1000000000</limit>
-      <limit name="service_start_timeout">120000</limit>  
+      <limit name="service_start_timeout">120000</limit>
       <limit name="auth_timeout">240000</limit>
       <limit name="pending_fd_timeout">150000</limit>
-      <limit name="max_completed_connections">100000</limit>  
+      <limit name="max_completed_connections">100000</limit>
       <limit name="max_incomplete_connections">10000</limit>
       <limit name="max_connections_per_user">100000</limit>
       <limit name="max_pending_service_starts">10000</limit>
@@ -73,34 +77,42 @@ let
       <limit name="max_replies_per_connection">50000</limit>
     </busconfig>
   '';
-  dbus = pkgs.dbus.overrideAttrs (
-    _: _: {
-      postInstall = ''
-        cp ${dbusSystemConf} $out/etc/dbus-1/system.conf
-        cp ${dbusSessionConf} $out/etc/dbus-1/session.conf
-      '';
-    }
-  );
 
   init = s6oneshot.build {
     name = "${name}-init";
     upScript = ''
+      set -eu
       chmod 1777 /tmp
       mkdir -p /run/dbus
       if [ ! -s /etc/machine-id ]; then
-        ${dbus}/bin/dbus-uuidgen --ensure=/etc/machine-id
+        ${pkgs.dbus}/bin/dbus-uuidgen --ensure=/etc/machine-id
       fi
     '';
   };
 
-  service = s6service.build {
-    name = "${name}";
+  systemService = s6service.build {
+    inherit name;
     runScript = ''
-      # The dbus-daemon needs /run/dbus to exist and be writable. The --nofork
-      # option is important for process supervision by s6.
-      dbus-daemon --system --nofork
+      set -eu
+      rm -f /run/dbus/system_bus_socket
+      exec ${pkgs.dbus}/bin/dbus-daemon --nofork --nopidfile --config-file="${dbusSystemConf}"
     '';
     dependencies = [ init.name ];
+  };
+
+  sessionService = s6service.build {
+    name = sessionName;
+    runScript = ''
+      set -eu
+      rm -f "${user.user.xdgRuntimeDir}/bus"
+      exec s6-setuidgid ${user.user.name} ${pkgs.dbus}/bin/dbus-daemon --nofork --nopidfile --config-file="${dbusSessionConf}"
+    '';
+    dependencies = [
+      init.name
+      user.init.name
+      proxy.service.name
+      timezone.service.name
+    ];
   };
 
   dbusRoot = pkgs.runCommand "dbus-root" { } ''
@@ -114,15 +126,18 @@ in
   container = {
     root = {
       paths = [
-        dbus
+        pkgs.dbus
         init
-        service
+        systemService
+        sessionService
         dbusRoot
       ];
-      exec = "";
     };
   };
   service = {
     inherit name;
+  };
+  sessionService = {
+    name = sessionName;
   };
 }

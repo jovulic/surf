@@ -16,11 +16,10 @@
       '';
       upFile = pkgs.writeText "${name}-up" ''
         #!${pkgs.execline}/bin/execlineb -P
-        pipeline { 
-          fdmove -c 2 1 
-          /command/s6-envdir /run/s6/container_environment
-          ${upScriptFile}
-        } sed "s/^/[${name}] /"
+        pipeline -w { sed "s/^/[${name}] /" }
+        fdmove -c 2 1
+        /command/s6-envdir /run/s6/container_environment
+        ${upScriptFile}
       '';
 
       downScriptFile =
@@ -35,11 +34,10 @@
         if downScriptFile != null then
           pkgs.writeText "${name}-down" ''
             #!${pkgs.execline}/bin/execlineb -P
-            pipeline { 
-              fdmove -c 2 1 
-              /command/s6-envdir /run/s6/container_environment
-              ${downScriptFile}
-            } sed "s/^/[${name}] /"
+            pipeline -w { sed "s/^/[${name}] /" }
+            fdmove -c 2 1
+            /command/s6-envdir /run/s6/container_environment
+            ${downScriptFile}
           ''
         else
           null;

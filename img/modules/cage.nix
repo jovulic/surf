@@ -1,8 +1,8 @@
 {
   pkgs,
   s6service,
-  s6oneshot,
   timezone,
+  proxy,
   user,
   dbus,
   ...
@@ -12,49 +12,37 @@ let
   xdgRuntimeDir = user.user.xdgRuntimeDir;
   waylandDisplay = "wayland-0";
 
-  init = s6oneshot.build {
-    name = "${name}-init";
-    upScript = ''
-      echo "Setting up Cage environment..."
-      mkdir -p "${xdgRuntimeDir}"
-      chmod 700 "${xdgRuntimeDir}"
-      chown ${user.user.name}:${user.user.name} "${xdgRuntimeDir}"
-    '';
-  };
-
-  appName = "${name}-app";
-  appService = s6service.build {
-    name = appName;
+  service = s6service.build {
+    inherit name;
     runScript = ''
-      # We run a dummy process to keep cage alive. The pxy service will start
-      # the actual browser which will connect to cage.
-      # NOTE: We unset WAYLAND_DISPLAY and DISPLAY to ensure cage does not
-      # attempt to run in nested mode.
+      set -eu
+      ready=0
+      for _ in $(seq 1 50); do
+        if [ -S /run/dbus/system_bus_socket ] && [ -S "${xdgRuntimeDir}/bus" ]; then
+          ready=1
+          break
+        fi
+        sleep 0.2
+      done
+      if [ "$ready" -ne 1 ]; then
+        echo "Timed out waiting for D-Bus sockets" >&2
+        exit 1
+      fi
+
+      # Keep cage alive with a dummy child; pxy spawns browser windows that attach to cage.
+      # Unset WAYLAND_DISPLAY and DISPLAY so cage does not try to run nested.
       unset WAYLAND_DISPLAY
       unset DISPLAY
-      s6-setuidgid ${user.user.name} cage -d -m last -- sleep infinity
+      exec s6-setuidgid ${user.user.name} cage -d -m last -- sleep infinity
     '';
     dependencies = [
+      user.init.name
       dbus.service.name
-      init.name
-    ];
-  };
-
-  ready = s6oneshot.build {
-    inherit name;
-    type = "oneshot";
-    upScript = ''
-      echo "cage ready"
-    '';
-    dependencies = [
+      dbus.sessionService.name
+      proxy.service.name
       timezone.service.name
-      appName
     ];
   };
-
-  cageRoot = pkgs.runCommand "cage-root" { } ''
-    mkdir -p $out${xdgRuntimeDir}
-  '';
 in
 {
   container = {
@@ -64,20 +52,15 @@ in
       DBUS_SESSION_BUS_ADDRESS = "unix:path=${xdgRuntimeDir}/bus";
       HOME = user.user.home;
       WLR_BACKENDS = "headless";
-      # We do not want cage to fail on startup due to no input devices. We want
-      # it to initialize an empty virtual input seat.
+      # Initialize an empty virtual input seat when no input devices are attached.
       WLR_LIBINPUT_NO_DEVICES = "1";
     };
     root = {
       paths = [
         pkgs.cage
         pkgs.coreutils
-        init
-        appService
-        ready
-        cageRoot
+        service
       ];
-      exec = "";
     };
   };
   service = {

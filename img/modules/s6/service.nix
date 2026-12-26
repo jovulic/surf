@@ -23,11 +23,10 @@
       '';
       runFile = pkgs.writeText "${name}-run" ''
         #!${pkgs.execline}/bin/execlineb -P
-        pipeline { 
-          fdmove -c 2 1 
-          /command/s6-envdir /run/s6/container_environment
-          ${runScriptFile}
-        } sed "s/^/[${name}] /"
+        pipeline -w { sed "s/^/[${name}] /" }
+        fdmove -c 2 1
+        /command/s6-envdir /run/s6/container_environment
+        ${runScriptFile}
       '';
       finishFile =
         if finishScript != null then

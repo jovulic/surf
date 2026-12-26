@@ -24,6 +24,11 @@ let
     tar -C $out -xf ${s6OverlayNoarch}
     tar -C $out -xf ${s6OverlayArch}
   '';
+
+  s6Root = pkgs.runCommand "s6-root" { } ''
+    mkdir -p $out/run $out/var
+    ln -s /run $out/var/run
+  '';
 in
 {
   container = {
@@ -33,13 +38,8 @@ in
         pkgs.execline
         pkgs.s6
         s6OverlayUnpacked
+        s6Root
       ];
-      exec = ''
-        echo "Setting up S6..."
-
-        mkdir -p /run /var
-        ln -s /run /var/run
-      '';
     };
     config = {
       path = "/command";

@@ -26,7 +26,6 @@ in
         timezoneRoot
         oneshot
       ];
-      exec = "";
     };
   };
   service = {

@@ -1,7 +1,11 @@
-{ pkgs, ... }:
+{
+  pkgs,
+  s6oneshot,
+  ...
+}:
 let
   root = "root";
-  username = "nomad";
+  username = "surf";
   uid = "1001";
   gid = "1001";
   homeDir = "/home/${username}";
@@ -35,18 +39,41 @@ let
     mkdir -p $out/root
     mkdir -p $out${homeDir}
   '';
+
+  init = s6oneshot.build {
+    name = "user-init";
+    upScript = ''
+      set -eu
+      ensure_dir() {
+        local dir="$1"
+        mkdir -p "$dir"
+        if [ "$(stat -c '%u:%g' "$dir")" != "${uid}:${gid}" ]; then
+          chown ${uid}:${gid} "$dir"
+        fi
+      }
+
+      ensure_dir "${homeDir}"
+      ensure_dir "${homeDir}/.config"
+      ensure_dir "${homeDir}/.config/surf"
+      ensure_dir "${homeDir}/.config/surf/profiles"
+      ensure_dir "${xdgDir}"
+      chmod 700 "${xdgDir}"
+    '';
+  };
 in
 {
   container = {
     root = {
       paths = [
         pkgs.shadow
+        pkgs.coreutils
         userEtc
+        init
       ];
-      exec = ''
-        chown -R ${username}:${username} ${homeDir}
-      '';
     };
+  };
+  init = {
+    name = init.name;
   };
   user = {
     name = username;

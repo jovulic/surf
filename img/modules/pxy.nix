@@ -1,10 +1,11 @@
 {
   pkgs,
   s6service,
-  s6oneshot,
   user,
   cage,
   dbus,
+  proxy,
+  timezone,
   pxy,
   browser ? "chromium",
   browserPkg ? pkgs.ungoogled-chromium,
@@ -12,31 +13,17 @@
 }:
 let
   name = "pxy";
-  browserDataDir = "${user.user.home}/.config/${browser}-data";
   browserPkgs = [ browserPkg ];
-
-  init = s6oneshot.build {
-    name = "${name}-init";
-    upScript = ''
-      mkdir -p "${browserDataDir}"
-      chown -R ${user.user.name}:${user.user.name} ${user.user.home}
-    '';
-  };
 
   pxyConfig = pkgs.writeText "pxy-config.json" (
     builtins.toJSON {
       log = {
-        level = "DEBUG";
+        level = "INFO";
         format = "TEXT";
       };
       service = {
         bindAddress = ":8080";
         browser = pkgs.lib.toUpper browser;
-      };
-      desktop = {
-        enableCapture = true;
-        method = "external";
-        enableInput = true;
       };
     }
   );
@@ -44,14 +31,30 @@ let
   service = s6service.build {
     inherit name;
     runScript = ''
-      # Run the Proxy as the user, it will manage the browser
+      set -eu
+      ready=0
+      for _ in $(seq 1 50); do
+        if [ -S "$XDG_RUNTIME_DIR/bus" ] && [ -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" ]; then
+          ready=1
+          break
+        fi
+        sleep 0.2
+      done
+      if [ "$ready" -ne 1 ]; then
+        echo "Timed out waiting for D-Bus session or Wayland socket" >&2
+        exit 1
+      fi
+
       export HOME=${user.user.home}
       exec s6-setuidgid ${user.user.name} ${pxy}/bin/pxy start --config ${pxyConfig}
     '';
     dependencies = [
+      user.init.name
       cage.service.name
       dbus.service.name
-      init.name
+      dbus.sessionService.name
+      proxy.service.name
+      timezone.service.name
     ];
   };
 in
@@ -61,13 +64,10 @@ in
     root = {
       paths = [
         pkgs.curl
-        pkgs.wlrctl
         pxy
-        init
         service
       ]
       ++ browserPkgs;
-      exec = "";
     };
   };
   service = {
