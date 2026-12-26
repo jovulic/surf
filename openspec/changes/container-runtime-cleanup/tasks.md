@@ -1,9 +1,9 @@
 ## 1. Fix Gateway packaging, flake targets and release workflow
 
-- [ ] 1.1 Update `vendorHash` in `pxy/default.nix` to match `pxy/go.mod` and verify `nix build .#pxy --no-link` succeeds.
-- [ ] 1.2 Narrow `systems` in `flake.nix` to `[ "x86_64-linux" ]`, drop unused devShell packages (`wf-recorder`, `wlrctl`, `slurp`, `gst_all_1.*` and duplicate `pkgs.cage`), remove `-p 9222:9222` from `apps.default` and remove the unused `capture_test` recipe from `pxy/justfile`.
-- [ ] 1.3 Delete the unused `git remote add gh-token ...` line from `.github/workflows/release.yml` (tags already push to `origin`).
-- [ ] 1.4 Run `nix develop -c just check` (after staging `flake.nix`) and confirm it passes.
+- [x] 1.1 Update `vendorHash` in `pxy/default.nix` to match `pxy/go.mod` and verify `nix build .#pxy --no-link` succeeds.
+- [x] 1.2 Narrow `systems` in `flake.nix` to `[ "x86_64-linux" ]`, drop unused devShell packages (`wf-recorder`, `wlrctl`, `slurp`, `gst_all_1.*` and duplicate `pkgs.cage`), remove `-p 9222:9222` from `apps.default` and remove the unused `capture_test` recipe from `pxy/justfile`.
+- [x] 1.3 Delete the unused `git remote add gh-token ...` line from `.github/workflows/release.yml` (tags already push to `origin`).
+- [x] 1.4 Run `nix develop -c just check` (after staging `flake.nix`) and confirm it passes.
 
 ## 2. Align Container modules with surf user and ordered OS services
 

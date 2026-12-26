@@ -11,9 +11,6 @@
       inherit (inputs) nixpkgs;
       inherit (inputs.nixpkgs) lib;
       systems = [
-        "aarch64-linux"
-        "aarch64-darwin"
-        "x86_64-darwin"
         "x86_64-linux"
       ];
       eachSystem =
@@ -59,19 +56,9 @@
               pkgs.gotools
               pkgs.wire
               pkgs.templ
-              pkgs.wf-recorder
               pkgs.cage
-              pkgs.wlrctl
               pkgs.psmisc
-              pkgs.slurp
               pkgs.jq
-              pkgs.gst_all_1.gstreamer
-              pkgs.gst_all_1.gst-plugins-base
-              pkgs.gst_all_1.gst-plugins-good
-              pkgs.gst_all_1.gst-plugins-bad
-              pkgs.gst_all_1.gst-plugins-ugly
-              pkgs.gst_all_1.gst-libav
-              pkgs.cage
             ];
             OPENSPEC_TELEMETRY = "0";
             shellHook = ''
@@ -145,7 +132,7 @@
         {
           default = createApp ''
             "$(nix build .#img-chrome --print-out-paths)" | podman load
-            exec podman run -e TZ="$TZ" -p 8080:8080 -p 9222:9222 --rm -it "${chrome.local}"
+            exec podman run -e TZ="$TZ" -p 8080:8080 --rm -it "${chrome.local}"
           '';
           shell = createApp ''
             "$(nix build .#img-chrome --print-out-paths)" | podman load
