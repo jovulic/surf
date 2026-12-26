@@ -9,7 +9,7 @@ The repository embeds a Templ and HTMX Cockpit (`/`), standalone `/cdp` and `/vn
 
 ## Decision
 
-- Keep the embedded Cockpit UI (`/`), Page View and container-level Desktop View (`wayvnc` over `:vnc`) for the first release, as described in [APP](../engineering/05_APP.md) and [CONTAINER](../engineering/11_CONTAINER.md).
+- Keep the embedded Cockpit UI (`/`), Page View with URL navigation and container-level Desktop View (`wayvnc` over `:vnc`) for the first release, as described in [APP](../engineering/05_APP.md) and [CONTAINER](../engineering/11_CONTAINER.md).
 - Vendor `noVNC` `1.7.0` (`core/`, `vendor/pako/` and license files) into `pxy/internal/portal/static/novnc/` from locked `nixpkgs#novnc.src` so the Cockpit makes zero external CDN requests and requires no Node build step.
 - Document Desktop View explicitly as a container-wide view over the single Cage compositor rather than per-Session isolated desktops.
 

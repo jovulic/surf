@@ -20,5 +20,5 @@
 
 ## 4. Review before archive
 
-- [ ] 4.1 Run the before-archive review with fresh subagents via the `review-change` skill, as `/doc/engineering/08_SOURCE.md#change-reviews` sets out, and bring all findings to the project owner.
-- [ ] 4.2 Apply accepted review edits (making no commit if nothing is accepted) and confirm `nix develop -c just check` passes.
+- [x] 4.1 Run the before-archive review with fresh subagents via the `review-change` skill, as `/doc/engineering/08_SOURCE.md#change-reviews` sets out, and bring all findings to the project owner.
+- [x] 4.2 Apply accepted review edits (making no commit if nothing is accepted) and confirm `nix develop -c just check` passes.

@@ -26,6 +26,7 @@ import (
 	"github.com/jovulic/surf/pxy/internal/browser"
 	"github.com/jovulic/surf/pxy/internal/config"
 	"github.com/jovulic/surf/pxy/internal/portal"
+	"github.com/jovulic/surf/pxy/internal/portal/templates"
 	"github.com/jovulic/surf/pxy/internal/service"
 	slogctx "github.com/veqryn/slog-context"
 )
@@ -1202,6 +1203,10 @@ func TestPortalStaticAssetsAndOfflineNoVNC(t *testing.T) {
 		{path: "/portal/static/cdp_client.js", cache: true},
 		{path: "/portal/static/novnc/core/rfb.js", cache: true},
 		{path: "/portal/static/novnc/vendor/pako/lib/zlib/inflate.js", cache: true},
+		{path: "/portal/static/novnc/LICENSE.txt", cache: true},
+		{path: "/portal/static/novnc/AUTHORS", cache: true},
+		{path: "/portal/static/novnc/docs/LICENSE.MPL-2.0", cache: true},
+		{path: "/portal/static/novnc/vendor/pako/LICENSE", cache: true},
 	}
 
 	var loginHTML string
@@ -1222,6 +1227,52 @@ func TestPortalStaticAssetsAndOfflineNoVNC(t *testing.T) {
 		}
 		if asset.path == "/login" {
 			loginHTML = body
+		}
+	}
+
+	// HEAD requests on static files return 200 with Cache-Control.
+	for _, headPath := range []string{"/portal/static/novnc/core/rfb.js", "/portal/static/favicon.svg"} {
+		req, _ := http.NewRequest(http.MethodHead, srv.URL+headPath, nil)
+		resp, err := noRedirect.Do(req)
+		if err != nil {
+			t.Fatalf("HEAD %s: %v", headPath, err)
+		}
+		_ = resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			t.Errorf("HEAD %s status = %d, want 200", headPath, resp.StatusCode)
+		}
+		if resp.Header.Get("Cache-Control") != "public, max-age=3600" {
+			t.Errorf("HEAD %s Cache-Control = %q, want %q", headPath, resp.Header.Get("Cache-Control"), "public, max-age=3600")
+		}
+	}
+
+	// Verify cockpit.css polish rules and absence of hardcoded #6b7280.
+	cssResp, err := noRedirect.Get(srv.URL + "/portal/static/cockpit.css")
+	if err != nil {
+		t.Fatalf("GET cockpit.css: %v", err)
+	}
+	cssBody := readBody(t, cssResp)
+	if cssResp.StatusCode != http.StatusOK {
+		t.Fatalf("GET cockpit.css status = %d, want 200", cssResp.StatusCode)
+	}
+	if strings.Contains(cssBody, "#6b7280") {
+		t.Error("cockpit.css must not contain hardcoded #6b7280")
+	}
+	for _, rule := range []string{
+		"--text-muted: #94a3b8;",
+		"display: flex;",
+		"flex-direction: column;",
+		"justify-content: center;",
+		"align-items: center;",
+		"flex: 1;",
+		"bottom: 84px;",
+		"right: 24px;",
+		"pointer-events: none;",
+		"color-scheme: dark;",
+		"accent-color: var(--primary);",
+	} {
+		if !strings.Contains(cssBody, rule) {
+			t.Errorf("cockpit.css missing rule %q", rule)
 		}
 	}
 
@@ -1257,8 +1308,8 @@ func TestPortalStaticAssetsAndOfflineNoVNC(t *testing.T) {
 		pages[page] = body
 	}
 
-	externalAttrRe := regexp.MustCompile(`(?i)(?:src|href)\s*=\s*["']https?://`)
-	externalImportRe := regexp.MustCompile(`(?i)\bimport\b[^;"']*["']https?://`)
+	externalAttrRe := regexp.MustCompile(`(?i)(?:src|href)\s*=\s*["'](?:https?:)?//`)
+	externalImportRe := regexp.MustCompile(`(?i)\bimport\b[^;"']*["'](?:https?:)?//`)
 	for page, body := range pages {
 		if !strings.Contains(body, `<link rel="icon" type="image/svg+xml" href="/portal/static/favicon.svg"`) {
 			t.Errorf("page %s missing local SVG favicon link", page)
@@ -1294,11 +1345,58 @@ func TestPortalStaticAssetsAndOfflineNoVNC(t *testing.T) {
 		`id="cdp-go"`,
 		`src="/portal/static/cdp_client.js"`,
 	}
+	disabledControlPatterns := []*regexp.Regexp{
+		regexp.MustCompile(`<button[^>]*id="cdp-back"[^>]*\bdisabled\b`),
+		regexp.MustCompile(`<button[^>]*id="cdp-forward"[^>]*\bdisabled\b`),
+		regexp.MustCompile(`<button[^>]*id="cdp-reload"[^>]*\bdisabled\b`),
+		regexp.MustCompile(`<input[^>]*id="cdp-url-input"[^>]*\bdisabled\b`),
+		regexp.MustCompile(`<button[^>]*id="cdp-go"[^>]*\bdisabled\b`),
+	}
 	for _, page := range []string{"/", "/cdp"} {
 		for _, needle := range navIDs {
 			if !strings.Contains(pages[page], needle) {
 				t.Errorf("page %s missing %s", page, needle)
 			}
+		}
+		for _, pat := range disabledControlPatterns {
+			if !pat.MatchString(pages[page]) {
+				t.Errorf("page %s control matching %s should start disabled", page, pat.String())
+			}
+		}
+	}
+
+	// Empty /portal/sessions fragment uses var(--text-muted) rather than #6b7280.
+	sessReq, _ := http.NewRequest(http.MethodGet, srv.URL+"/portal/sessions", nil)
+	sessReq.Header.Set("Authorization", "Bearer "+testSecret)
+	sessResp, err := noRedirect.Do(sessReq)
+	if err != nil {
+		t.Fatalf("GET /portal/sessions: %v", err)
+	}
+	sessBody := readBody(t, sessResp)
+	if sessResp.StatusCode != http.StatusOK {
+		t.Errorf("GET /portal/sessions status = %d, want 200", sessResp.StatusCode)
+	}
+	if strings.Contains(sessBody, "#6b7280") || !strings.Contains(sessBody, "var(--text-muted)") {
+		t.Errorf("empty /portal/sessions should use var(--text-muted) without #6b7280: %s", sessBody)
+	}
+
+	// SessionsList renders data-headless and passes headless flag into cockpit.attach.
+	var rendered strings.Builder
+	if err := templates.SessionsList([]browser.ProfileConfig{
+		{ID: "hl-1", Headless: true},
+		{ID: "hf-1", Headless: false},
+	}).Render(context.Background(), &rendered); err != nil {
+		t.Fatalf("render SessionsList: %v", err)
+	}
+	sessionsHTML := rendered.String()
+	for _, want := range []string{
+		`data-id="hl-1" data-headless="true"`,
+		`cockpit.attach('hl-1', 'cdp', true)`,
+		`data-id="hf-1" data-headless="false"`,
+		`cockpit.attach('hf-1', 'cdp', false)`,
+	} {
+		if !strings.Contains(sessionsHTML, want) {
+			t.Errorf("SessionsList HTML missing %q", want)
 		}
 	}
 }

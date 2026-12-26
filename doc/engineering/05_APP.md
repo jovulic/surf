@@ -6,7 +6,7 @@ The Cockpit is a lightweight, server-rendered web interface embedded directly in
 
 ## Serving
 
-Compiled Templ templates render HTML directly from Go handlers on port `8080` (C-01). Static scripts, stylesheets, `favicon.svg` and vendored `noVNC` assets (`cdp_client.js`, `cockpit.js`, `cockpit.css`, `htmx.min.js`, `favicon.svg` and `novnc/`) are embedded via `go:embed` and served publicly under `/portal/static/` with `Cache-Control` caching headers, and `GET /favicon.ico` serves the same SVG favicon publicly. Cockpit loads `noVNC` lazily when Desktop View activates on a headful Session, avoiding external CDN requests or a Node build step ([D-0011](../decisions/0011-cockpit-and-vnc-scope.md), [D-0013](../decisions/0013-go-libraries-and-portal-stack.md)).
+Compiled Templ templates render HTML directly from Go handlers on port `8080` (C-01). Static scripts, stylesheets, standalone viewer pages, the SVG favicon and vendored `noVNC` assets (such as `cdp_client.js`, `cockpit.js`, `cockpit.css`, `htmx.min.js`, `cdp_viewer.html`, `cdp_viewer.js`, `vnc_viewer.html`, `vnc_viewer.js`, `favicon.svg` and `novnc/`) are embedded via `go:embed` and served publicly under `/portal/static/` with `Cache-Control` caching headers, and `GET /favicon.ico` serves the same SVG favicon publicly. Cockpit loads `noVNC` lazily when Desktop View activates on a headful Session, avoiding external CDN requests or a Node build step ([D-0011](../decisions/0011-cockpit-and-vnc-scope.md), [D-0013](../decisions/0013-go-libraries-and-portal-stack.md)).
 
 ## Requests
 
@@ -15,7 +15,7 @@ The Cockpit acts strictly as a convenience front end over the Gateway's routes. 
 - Session list updates poll `/portal/sessions` every three seconds using HTMX partial swaps, and stopping or losing an attached Session resets the viewport back to its empty state.
 - Starting or stopping a Session submits form requests to `/portal/launch` and `/portal/terminate`, updating the active Session list in place.
 - Page View opens a WebSocket to `/v1/browsers/{id}:connect`, attaches to a page target via CDP `Target.attachToTarget` through the shared `cdp_client.js` module and exposes URL navigation and history controls ([D-0014](../decisions/0014-browser-level-cdp-endpoint.md)).
-- Desktop View opens a WebSocket to `/v1/browsers/{id}:vnc` to stream the Container's single Cage Wayland desktop via local `noVNC`, or explains that headless Sessions require headful mode instead of attempting VNC ([D-0005](../decisions/0005-dual-vnc-and-cdp-viewing.md), [D-0011](../decisions/0011-cockpit-and-vnc-scope.md)).
+- Cockpit Desktop View opens a WebSocket to `/v1/browsers/{id}:vnc` to stream the Container's single Cage Wayland desktop via local `noVNC`, or explains that headless Sessions require headful mode instead of attempting VNC, while standalone `/vnc` connects directly to `/v1/browsers/{id}:vnc` ([D-0005](../decisions/0005-dual-vnc-and-cdp-viewing.md), [D-0011](../decisions/0011-cockpit-and-vnc-scope.md)).
 
 ## Structure
 

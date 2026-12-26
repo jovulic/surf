@@ -160,10 +160,10 @@ window.cockpit = (function () {
 
   function connectVNC() {
     const token = connToken;
-    const targetProfile = activeProfile;
+    const targetSession = activeProfile;
     const vncWrapper = document.getElementById("vnc-display");
     const cdpWrapper = document.getElementById("cdp-canvas-wrapper");
-    if (!vncWrapper || !cdpWrapper || !targetProfile) return;
+    if (!vncWrapper || !cdpWrapper || !targetSession) return;
 
     setNavBarVisible(false);
     vncWrapper.style.display = "flex";
@@ -187,7 +187,7 @@ window.cockpit = (function () {
         });
 
     loadRfb.then((RFB) => {
-      if (token !== connToken || activeProfile !== targetProfile || activeMode !== "vnc") {
+      if (token !== connToken || activeProfile !== targetSession || activeMode !== "vnc") {
         return;
       }
       if (!RFB) {
@@ -195,7 +195,7 @@ window.cockpit = (function () {
         return;
       }
 
-      const wsUrl = getWsBaseUrl(targetProfile, "vnc");
+      const wsUrl = getWsBaseUrl(targetSession, "vnc");
       vncWrapper.innerHTML = "";
 
       try {
@@ -209,7 +209,7 @@ window.cockpit = (function () {
         let connected = false;
         vncConnTimer = setTimeout(() => {
           vncConnTimer = null;
-          if (token === connToken && !connected && activeProfile === targetProfile && activeMode === "vnc") {
+          if (token === connToken && !connected && activeProfile === targetSession && activeMode === "vnc") {
             showVncUnavailable("Desktop view connection timed out. The wayvnc server is not active on this host.");
           }
         }, 2500);
@@ -221,7 +221,7 @@ window.cockpit = (function () {
             clearTimeout(vncConnTimer);
             vncConnTimer = null;
           }
-          showToast(`Connected to ${targetProfile} (Desktop)`);
+          showToast(`Connected to ${targetSession} (Desktop)`);
         });
 
         instance.addEventListener("disconnect", (e) => {
@@ -230,7 +230,7 @@ window.cockpit = (function () {
             clearTimeout(vncConnTimer);
             vncConnTimer = null;
           }
-          if (activeProfile === targetProfile && activeMode === "vnc") {
+          if (activeProfile === targetSession && activeMode === "vnc") {
             showVncUnavailable(e && e.detail && e.detail.clean ? "Desktop session disconnected." : "Desktop view connection closed (wayvnc server not reachable).");
           }
         });
@@ -239,7 +239,7 @@ window.cockpit = (function () {
         showVncUnavailable(`Failed to initialize desktop view: ${err.message}`);
       }
     }).catch((err) => {
-      if (token !== connToken || activeProfile !== targetProfile || activeMode !== "vnc") {
+      if (token !== connToken || activeProfile !== targetSession || activeMode !== "vnc") {
         return;
       }
       console.error("Failed to load noVNC module:", err);
@@ -331,11 +331,11 @@ window.cockpit = (function () {
 
   function connectCDP() {
     const token = connToken;
-    const targetProfile = activeProfile;
+    const targetSession = activeProfile;
     const vncWrapper = document.getElementById("vnc-display");
     const cdpWrapper = document.getElementById("cdp-canvas-wrapper");
     const cdpImg = document.getElementById("cdp-img");
-    if (!vncWrapper || !cdpWrapper || !cdpImg || !targetProfile) return;
+    if (!vncWrapper || !cdpWrapper || !cdpImg || !targetSession) return;
 
     setNavBarVisible(true);
     resetNavBar();
@@ -347,7 +347,7 @@ window.cockpit = (function () {
       return;
     }
 
-    const wsUrl = getWsBaseUrl(targetProfile, "connect");
+    const wsUrl = getWsBaseUrl(targetSession, "connect");
     const nav = getNavElements();
 
     const client = window.SurfCdpClient.createCdpClient({
@@ -356,7 +356,7 @@ window.cockpit = (function () {
       onAttached: () => {
         if (token !== connToken) return;
         setNavReady();
-        showToast(`Connected to ${targetProfile}`);
+        showToast(`Connected to ${targetSession}`);
         cdpImg.focus();
       },
       onHistoryUpdate: (info) => {
@@ -374,13 +374,13 @@ window.cockpit = (function () {
       onDetached: () => {
         if (token !== connToken) return;
         resetNavBar();
-        showToast(`Page target detached for ${targetProfile}`);
+        showToast(`Page target detached for ${targetSession}`);
       },
       onClose: () => {
         if (token !== connToken) return;
         resetNavBar();
-        if (activeProfile === targetProfile && activeMode === "cdp") {
-          showToast(`Session ${targetProfile} disconnected`);
+        if (activeProfile === targetSession && activeMode === "cdp") {
+          showToast(`Session ${targetSession} disconnected`);
         }
       },
       onError: (msg) => {

@@ -4,7 +4,7 @@ build:
 
 # Run JavaScript unit tests for the embedded portal CDP client.
 test-js:
-    node --test internal/portal/cdp_client_test.mjs
+    node --test internal/portal/cdp_client_test.mjs internal/portal/portal_ui_test.mjs
 
 # Run unit tests across all internal packages.
 test *args="": test-js

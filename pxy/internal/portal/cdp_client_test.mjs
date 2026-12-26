@@ -359,3 +359,85 @@ test("refreshHistory retries transient 'Not attached to an active page' silently
     assert.equal(events.errors.length, 0);
   }
 });
+
+test("post-attach reload sends Page.reload with sessionId and surfaces RPC error", () => {
+  const { client, ws, events } = makeHarness();
+  completeAttach(ws, "s-1");
+
+  assert.equal(client.reload(), true);
+  const r1 = ws.sent.at(-1);
+  assert.equal(r1.method, "Page.reload");
+  assert.equal(r1.sessionId, "s-1");
+  ws.receive({ id: r1.id, result: {} });
+  assert.equal(events.errors.length, 0);
+
+  assert.equal(client.reload(), true);
+  const r2 = ws.sent.at(-1);
+  ws.receive({ id: r2.id, error: { message: "reload refused" } });
+  assert.equal(events.errors.length, 1);
+  assert.match(events.errors[0], /reload refused/);
+});
+
+test("goHistory ignores forward out-of-bounds and refreshHistory ignores stale detached reply", () => {
+  const { client, ws, events } = makeHarness();
+  const initialHistory = completeAttach(ws, "s-1");
+
+  assert.equal(client.goHistory(1), true);
+  const hist = ws.sent.at(-1);
+  ws.receive({
+    id: hist.id,
+    result: {
+      currentIndex: 1,
+      entries: [
+        { id: 10, url: "https://a.test" },
+        { id: 20, url: "https://b.test" },
+      ],
+    },
+  });
+  assert.equal(ws.sent.filter((m) => m.method === "Page.navigateToHistoryEntry").length, 0);
+
+  // Detach before the earlier history reply returns; reply must be discarded.
+  ws.receive({ method: "Target.detachedFromTarget", params: { sessionId: "s-1" } });
+  assert.equal(events.detached, 1);
+  ws.receive({
+    id: initialHistory.id,
+    result: { currentIndex: 0, entries: [{ id: 10, url: "https://stale.test" }] },
+  });
+  assert.equal(events.history.length, 0);
+});
+
+test("Target.createTarget error and missing targetId surface onError without attaching", () => {
+  {
+    const { ws, events } = makeHarness();
+    ws.open();
+    ws.receive({ id: ws.sent[0].id, result: { targetInfos: [] } });
+    const createCmd = ws.sent[1];
+    assert.equal(createCmd.method, "Target.createTarget");
+    ws.receive({ id: createCmd.id, error: { message: "quota" } });
+    assert.equal(ws.sent.filter((m) => m.method === "Target.attachToTarget").length, 0);
+    assert.equal(events.errors.length, 1);
+    assert.match(events.errors[0], /quota/);
+  }
+
+  {
+    const { ws, events } = makeHarness();
+    ws.open();
+    ws.receive({ id: ws.sent[0].id, result: { targetInfos: [] } });
+    const createCmd = ws.sent[1];
+    ws.receive({ id: createCmd.id, result: {} });
+    assert.equal(ws.sent.filter((m) => m.method === "Target.attachToTarget").length, 0);
+    assert.equal(events.errors.length, 1);
+    assert.match(events.errors[0], /Target\.createTarget failed/);
+  }
+});
+
+test("Target.detachedFromTarget with null or missing sessionId while unattached does not call onDetached", () => {
+  const { client, ws, events } = makeHarness();
+  ws.open();
+  assert.equal(client.getSessionId(), null);
+
+  ws.receive({ method: "Target.detachedFromTarget", params: { sessionId: null } });
+  ws.receive({ method: "Target.detachedFromTarget", params: {} });
+  assert.equal(events.detached, 0);
+  assert.equal(client.getSessionId(), null);
+});

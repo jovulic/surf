@@ -202,7 +202,7 @@
         cb(msg);
         return;
       }
-      if (msg.method === "Target.detachedFromTarget" && msg.params && msg.params.sessionId === cdpSessionId) {
+      if (msg.method === "Target.detachedFromTarget" && cdpSessionId && msg.params && msg.params.sessionId === cdpSessionId) {
         clearHistoryRetry();
         setSessionId(null);
         pending.clear();
