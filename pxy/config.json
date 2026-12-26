@@ -8,11 +8,5 @@
     "browser": "CHROME",
     "secret": "sk_secret",
     "headless": true
-  },
-  "desktop": {
-    "enableCapture": true,
-    "method": "mock",
-    "captureOutput": "",
-    "enableInput": true
   }
 }

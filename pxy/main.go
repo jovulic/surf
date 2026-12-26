@@ -20,7 +20,7 @@ var Version = "dev"
 
 var CLI struct {
 	Start struct {
-		Config string `help:"Path to config file. A value of \"-\" will cause it to read from stdin." name:"config" required:"" type:"path"`
+		Config string `help:"Path to config file. A value of \"-\" will cause it to read from stdin." name:"config" type:"path"`
 	} `cmd:"" help:"Start the surf Proxy."`
 }
 
