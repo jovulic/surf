@@ -8,8 +8,8 @@
 
 ## 2. Add actionlint and GitHub Actions CI check workflow
 
-- [ ] 2.1 Add `pkgs.actionlint` to `flake.nix`, add `actionlint` to root `justfile` `check:`, and create `.github/workflows/ci.yml` matching `.github/workflows/release.yml` conventions (`ubuntu-latest`, `actions/checkout@v4`, `cachix/install-nix-action@v31` with `github_access_token`, `permissions` with `contents: read`, pull-request and `push` `main` triggers, `concurrency` cancel-in-progress) running `nix develop -c just check` only.
-- [ ] 2.2 Stage `flake.nix` and run `nix develop -c just format` and `nix develop -c just check`, verifying `actionlint` passes on both `.github/workflows/ci.yml` and `.github/workflows/release.yml`.
+- [x] 2.1 Add `pkgs.actionlint` to `flake.nix`, add `actionlint` to root `justfile` `check:`, and create `.github/workflows/ci.yml` matching `.github/workflows/release.yml` conventions (`ubuntu-latest`, `actions/checkout@v4`, `cachix/install-nix-action@v31` with `github_access_token`, `permissions` with `contents: read`, pull-request and `push` `main` triggers, `concurrency` cancel-in-progress) running `nix develop -c just check` only.
+- [x] 2.2 Stage `flake.nix` and run `nix develop -c just format` and `nix develop -c just check`, verifying `actionlint` passes on both `.github/workflows/ci.yml` and `.github/workflows/release.yml`.
 
 ## 3. Update source, delivery and decision documents
 

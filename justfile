@@ -42,6 +42,7 @@ check:
     just img check
     just pxy check
     just tst check
+    actionlint
     openspec validate --all --strict
 
 alias lint := check

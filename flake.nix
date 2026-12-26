@@ -60,6 +60,7 @@
               pkgs.psmisc
               pkgs.jq
               pkgs.nodejs
+              pkgs.actionlint
             ];
             OPENSPEC_TELEMETRY = "0";
             shellHook = ''
