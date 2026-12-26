@@ -104,6 +104,39 @@ func TestBrowser_Endpoint(t *testing.T) {
 		}
 	})
 
+	t.Run("non-200 and empty webSocketDebuggerUrl fall back", func(t *testing.T) {
+		cases := []struct {
+			name   string
+			status int
+			body   string
+		}{
+			{"non-200 status", http.StatusServiceUnavailable, `{}`},
+			{"empty debugger url", http.StatusOK, `{"webSocketDebuggerUrl":""}`},
+		}
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					w.WriteHeader(tc.status)
+					_, _ = w.Write([]byte(tc.body))
+				}))
+				defer srv.Close()
+				u, err := url.Parse(srv.URL)
+				if err != nil {
+					t.Fatalf("parse url: %v", err)
+				}
+				port, err := strconv.Atoi(u.Port())
+				if err != nil {
+					t.Fatalf("parse port: %v", err)
+				}
+				b := &Browser{browserType: BrowserCHROME, port: port}
+				want := fmt.Sprintf("ws://127.0.0.1:%d", port)
+				if got := b.Endpoint(); got != want {
+					t.Errorf("Endpoint() = %q, want %q", got, want)
+				}
+			})
+		}
+	})
+
 	t.Run("unspecified panics", func(t *testing.T) {
 		defer func() {
 			if r := recover(); r == nil {
@@ -145,6 +178,15 @@ func TestBrowserHelperProcess(t *testing.T) {
 	}
 	if mode == "exit" {
 		os.Exit(7)
+	}
+	if mode == "stall" {
+		if flagFile := os.Getenv("SURF_BROWSER_HELPER_STARTED"); flagFile != "" {
+			_ = os.WriteFile(flagFile, []byte("started"), 0o600)
+		}
+		sigCh := make(chan os.Signal, 1)
+		signal.Notify(sigCh, syscall.SIGTERM, syscall.SIGINT)
+		<-sigCh
+		return
 	}
 	if mode == "slow" {
 		time.Sleep(500 * time.Millisecond)

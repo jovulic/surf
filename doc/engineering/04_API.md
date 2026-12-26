@@ -15,7 +15,7 @@ The Gateway exposes one HTTP and WebSocket surface on port `8080` following ligh
 
 ## Paths
 
-Requests use `/v1/` for programmatic resources and `/portal/` for Cockpit HTML fragment and form helpers. `RewriteWrapper` rewrites the last colon in a request path into a slash before Gin routes it, translating `/v1/browsers/job-42:connect` into `/v1/browsers/job-42/connect` ([D-0012](../decisions/0012-aip-http-websocket-api.md)). Session IDs and Profile IDs must reject path traversal segments and separators so storage lookups stay confined to intended directories ([D-0012](../decisions/0012-aip-http-websocket-api.md)).
+Requests use `/v1/` for programmatic resources and `/portal/` for Cockpit HTML fragment and form helpers. `RewriteWrapper` rewrites the last colon in a request path into a slash before Gin routes it, translating `/v1/browsers/job-42:connect` into `/v1/browsers/job-42/connect` ([D-0012](../decisions/0012-aip-http-websocket-api.md)). Session IDs and Profile IDs must reject path traversal segments and separators so storage lookups stay confined to intended directories ([D-0012](../decisions/0012-aip-http-websocket-api.md), [D-0015](../decisions/0015-session-lifecycle-and-storage.md)).
 
 ## Access
 
@@ -27,14 +27,14 @@ Collection reads return small JSON objects containing all matching entries witho
 
 ## Writes
 
-State changes cover creating Pinned Sessions, stopping active Sessions and deleting unused Profiles. `POST /v1/browsers` creates or pins a Session and always returns JSON, while `/portal/launch` and `/portal/terminate` return JSON or updated HTML fragments when called with `HX-Request`. `DELETE /v1/browsers/{browser_id}` stops an active or starting Session and returns JSON (returning `404` when absent), removing Ephemeral Session scratch state while leaving durable Profiles intact (C-03, C-04). `POST /portal/terminate` stays idempotent for Cockpit callers. `DELETE /v1/profiles/{profile_id}` removes a durable Profile directory and returns a conflict error if an active, starting, terminating or deleting Session operation holds it (C-04). Starting or connecting a second Session against an already-bound Profile is also refused (C-04).
+State changes cover creating Pinned Sessions, stopping active Sessions and deleting unused Profiles. `POST /v1/browsers` creates or pins a Session and always returns JSON, while `/portal/launch` and `/portal/terminate` return JSON or updated HTML fragments when called with `HX-Request`. `DELETE /v1/browsers/{id}` stops an active or starting Session and returns JSON (returning `404` when absent), removing Ephemeral Session scratch state while leaving durable Profiles intact (C-03, C-04). `POST /portal/terminate` stays idempotent for Cockpit callers. `DELETE /v1/profiles/{id}` removes a durable Profile directory and returns a conflict error if an active, starting, terminating or deleting Session operation holds it (C-04). Starting or connecting a second Session against an already-bound Profile is also refused (C-04).
 
 ## Tunnels
 
 Both WebSocket tunnels acquire the target Session through `BrowserManager` on upgrade and release their reference on disconnect (C-06).
 
 - The `:connect` tunnel connects to Chromium's browser-level WebSocket debugger URL from `/json/version` so Playwright and Puppeteer attach cleanly (C-07, [D-0014](../decisions/0014-browser-level-cdp-endpoint.md)). Destructive `Browser.close` messages are intercepted and answered with synthetic success (C-05).
-- The `:vnc` tunnel requests headful launch parameters for the requested Session, returns `409` Conflict when attaching to a running headless Session, and relays binary RFB frames to the Container's single loopback `wayvnc` server on port `5900` ([D-0005](../decisions/0005-dual-vnc-and-cdp-viewing.md), [D-0011](../decisions/0011-cockpit-and-vnc-scope.md), [D-0015](../decisions/0015-session-lifecycle-and-storage.md)).
+- The `:vnc` tunnel requests headful launch parameters for the requested Session, returns `409` Conflict when attaching to an active or starting headless Session, and relays binary RFB frames to the Container's single loopback `wayvnc` server on port `5900` ([D-0005](../decisions/0005-dual-vnc-and-cdp-viewing.md), [D-0011](../decisions/0011-cockpit-and-vnc-scope.md), [D-0015](../decisions/0015-session-lifecycle-and-storage.md)).
 
 ## Errors
 
@@ -53,3 +53,4 @@ These decisions shape the API surface and tunnel protocols.
 - [D-0011 Cockpit and VNC scope for the first release](../decisions/0011-cockpit-and-vnc-scope.md)
 - [D-0012 AIP-style HTTP and WebSocket API](../decisions/0012-aip-http-websocket-api.md)
 - [D-0014 Browser-level CDP endpoint](../decisions/0014-browser-level-cdp-endpoint.md)
+- [D-0015 Session lifecycle and storage](../decisions/0015-session-lifecycle-and-storage.md)

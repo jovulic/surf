@@ -27,7 +27,7 @@ Surf maintains no custom metadata schema. Chromium manages and migrates the inte
 
 ## Retention
 
-Ephemeral scratch directories live only as long as their Session and are deleted immediately on stop, termination or Gateway shutdown (C-03). Durable Profile directories persist until removed via `DELETE /v1/profiles/{profile_id}` or directly from the filesystem or mounted volume (C-04).
+Ephemeral scratch directories live only as long as their Session and are deleted immediately on stop, termination or Gateway shutdown (C-03). Initialized durable Profile directories persist until removed via `DELETE /v1/profiles/{id}` or directly from the filesystem or mounted volume, while brand-new directories created during a failed cold start are rolled back (C-04).
 
 ## Recovery
 

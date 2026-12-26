@@ -26,13 +26,13 @@ When a client connects to `job-42`, `BrowserManager.GetOrCreate` looks up `job-4
 
 ## Provision
 
-For a new Session, `BrowserManager` allocates a free loopback TCP port and chooses either temporary scratch storage under `os.TempDir()` or the durable Profile directory under `~/.config/surf/profiles/` by default unless overridden via [OPERATIONS](10_OPERATIONS.md#infrastructure) (C-03, C-04, [STORAGE](06_STORAGE.md)). It builds Chromium flags for Wayland (`--ozone-platform=wayland`), remote debugging port, `--user-data-dir`, optional headless mode and the effective Upstream Proxy such as `http://proxy.example:8080` (C-08). Each browser launches in its own process group (`Setpgid`) so teardown reaps helper subprocesses cleanly. Readiness polling runs against the local CDP HTTP endpoint until Chromium responds, cleaning up newly created scratch directories if startup fails.
+For a new Session, `BrowserManager` allocates a free loopback TCP port and chooses either temporary scratch storage under `os.TempDir()` or the durable Profile directory under `~/.config/surf/profiles/` by default unless overridden via [OPERATIONS](10_OPERATIONS.md#infrastructure) (C-03, C-04, [STORAGE](06_STORAGE.md)). It builds Chromium flags for Wayland (`--ozone-platform=wayland`), remote debugging port, `--user-data-dir`, optional headless mode and the effective Upstream Proxy such as `http://proxy.example:8080` (C-08). Each browser launches in its own process group (`Setpgid`) so teardown reaps helper subprocesses cleanly. Readiness polling runs against the local CDP HTTP endpoint until Chromium responds, removing newly created scratch or durable Profile directories if startup fails.
 
 ## Proxy
 
 Once acquired, `:connect` requests dial Chromium's browser-level WebSocket URL from `/json/version` (C-07, [D-0014](../decisions/0014-browser-level-cdp-endpoint.md)) and run `ProxyWebSocket` in Go ([D-0003](../decisions/0003-go-gateway-proxy.md)). Two goroutines shuttle frames bidirectionally while inspecting client JSON text messages. Whenever a client sends `Browser.close` or `browser.close`, the proxy returns a synthetic empty JSON-RPC result directly to that client instead of forwarding the command, keeping the shared browser alive (C-05).
 
-Requests to `:vnc` require headful execution (returning `409` Conflict when attaching to a running headless Session) and bridge binary WebSocket frames to the Container's single `wayvnc` server on `127.0.0.1:5900` ([D-0005](../decisions/0005-dual-vnc-and-cdp-viewing.md), [D-0011](../decisions/0011-cockpit-and-vnc-scope.md), [D-0015](../decisions/0015-session-lifecycle-and-storage.md)).
+Requests to `:vnc` require headful execution (returning `409` Conflict when attaching to an active or starting headless Session) and bridge binary WebSocket frames to the Container's single `wayvnc` server on `127.0.0.1:5900` ([D-0005](../decisions/0005-dual-vnc-and-cdp-viewing.md), [D-0011](../decisions/0011-cockpit-and-vnc-scope.md), [D-0015](../decisions/0015-session-lifecycle-and-storage.md)).
 
 ## Release and teardown
 

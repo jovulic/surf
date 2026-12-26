@@ -27,8 +27,8 @@ Key gateway endpoints on port `8080`:
 
 - `GET /health` — liveness and readiness probe.
 - `GET /metrics` — Prometheus metrics including `surf_active_sessions`.
-- `GET /v1/browsers` and `DELETE /v1/browsers/{id}` — list or stop active sessions.
-- `GET /v1/profiles` — list durable profiles on disk.
+- `POST /v1/browsers`, `GET /v1/browsers`, `GET /v1/browsers/{id}` and `DELETE /v1/browsers/{id}` — create, list, inspect or stop sessions.
+- `GET /v1/profiles` and `DELETE /v1/profiles/{id}` — list or delete durable profiles on disk.
 - `GET /v1/browsers/{id}:connect` — WebSocket tunnel for browser-level CDP access.
 - `GET /v1/browsers/{id}:vnc` — WebSocket tunnel to the container-level `wayvnc` desktop stream.
 

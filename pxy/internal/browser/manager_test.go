@@ -334,6 +334,11 @@ func TestBrowserManager_ConcurrentStartupAndCleanup(t *testing.T) {
 			t.Fatal("ListActive blocked on in-flight startup")
 		}
 
+		// Attach parameter mismatch against an in-flight starting Session returns ErrSessionConflict.
+		if _, err := bm.GetOrCreate(ctx, AcquireOptions{ID: "slow-1", Headless: boolPtr(false)}); !errors.Is(err, ErrSessionConflict) {
+			t.Errorf("mismatched attach to starting slow-1 expected ErrSessionConflict, got %v", err)
+		}
+
 		// Duplicate durable profile and DeleteProfile must fail immediately with ErrProfileInUse.
 		if _, err := bm.GetOrCreate(ctx, AcquireOptions{ID: "dup-1", ProfileID: strPtr("work")}); !errors.Is(err, ErrProfileInUse) {
 			t.Errorf("dup-1 expected ErrProfileInUse, got %v", err)
@@ -342,13 +347,168 @@ func TestBrowserManager_ConcurrentStartupAndCleanup(t *testing.T) {
 			t.Errorf("DeleteProfile(work) expected ErrProfileInUse, got %v", err)
 		}
 
+		// Launching an unrelated Ephemeral Session (fast-2) starts concurrently without waiting on slow-1.
+		fast2Done := make(chan error, 1)
+		go func() {
+			_, err := bm.GetOrCreate(ctx, AcquireOptions{ID: "fast-2", Headless: boolPtr(true)})
+			fast2Done <- err
+		}()
+		deadlineFast := time.Now().Add(200 * time.Millisecond)
+		for {
+			bm.mu.RLock()
+			_, ok := bm.starting["fast-2"]
+			_, slowStillStarting := bm.starting["slow-1"]
+			bm.mu.RUnlock()
+			if ok && slowStillStarting {
+				break
+			}
+			if time.Now().After(deadlineFast) {
+				t.Fatal("fast-2 did not enter starting concurrently with slow-1")
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
+
+		// Launch joining in-flight unpinned starting Session returns created=false, Pinned=true, RefCount=1.
+		unpinnedStart := make(chan error, 1)
+		go func() {
+			_, err := bm.GetOrCreate(ctx, AcquireOptions{ID: "join-pin", Headless: boolPtr(true)})
+			unpinnedStart <- err
+		}()
+		deadlineJoin := time.Now().Add(2 * time.Second)
+		for {
+			bm.mu.RLock()
+			_, ok := bm.starting["join-pin"]
+			bm.mu.RUnlock()
+			if ok {
+				break
+			}
+			if time.Now().After(deadlineJoin) {
+				t.Fatal("join-pin never entered starting map")
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
+		joinedInst, created, err := bm.Launch(ctx, AcquireOptions{ID: "join-pin", Headless: boolPtr(true)})
+		if err != nil {
+			t.Fatalf("Launch joining starting failed: %v", err)
+		}
+		if created || !joinedInst.Pinned || atomic.LoadInt32(&joinedInst.RefCount) != 1 {
+			t.Errorf("Launch joining starting: created=%v pinned=%v ref=%d, want false/true/1", created, joinedInst.Pinned, atomic.LoadInt32(&joinedInst.RefCount))
+		}
+		if err := <-unpinnedStart; err != nil {
+			t.Fatalf("join-pin unpinned starter failed: %v", err)
+		}
+
 		wg.Wait()
 		if err := <-startErr; err != nil {
 			t.Fatalf("slow-1 Launch failed: %v", err)
 		}
+		if err := <-fast2Done; err != nil {
+			t.Fatalf("fast-2 failed: %v", err)
+		}
 	})
 
-	t.Run("waiter cancel and failed start cleans newly created durable and ephemeral dirs", func(t *testing.T) {
+	t.Run("waiter cancel and pinned-vs-unpinned disconnect policy", func(t *testing.T) {
+		// (a) Two unpinned waiters on slow start: canceling caller 1 leaves caller 2 alive with RefCount==1.
+		installBrowserShim(t, "slow")
+		ctx := context.Background()
+		bm := NewBrowserManager(t.TempDir())
+		defer bm.ShutdownAll(ctx)
+
+		c1, cancel1 := context.WithCancel(ctx)
+		err1 := make(chan error, 1)
+		err2 := make(chan error, 1)
+		var inst2 *BrowserInstance
+		go func() {
+			_, err := bm.GetOrCreate(c1, AcquireOptions{ID: "two-waiters", Headless: boolPtr(true)})
+			err1 <- err
+		}()
+		deadline := time.Now().Add(2 * time.Second)
+		for {
+			bm.mu.RLock()
+			_, ok := bm.starting["two-waiters"]
+			bm.mu.RUnlock()
+			if ok {
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Fatal("two-waiters never entered starting map")
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
+		go func() {
+			var err error
+			inst2, err = bm.GetOrCreate(ctx, AcquireOptions{ID: "two-waiters", Headless: boolPtr(true)})
+			err2 <- err
+		}()
+		deadline = time.Now().Add(2 * time.Second)
+		for {
+			bm.mu.RLock()
+			pend, ok := bm.starting["two-waiters"]
+			ready := ok && pend.waiters == 2
+			bm.mu.RUnlock()
+			if ready {
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Fatal("second waiter never joined two-waiters")
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
+		cancel1()
+		if err := <-err1; !errors.Is(err, context.Canceled) {
+			t.Errorf("canceled caller 1 = %v, want context.Canceled", err)
+		}
+		if err := <-err2; err != nil {
+			t.Fatalf("caller 2 failed: %v", err)
+		}
+		if atomic.LoadInt32(&inst2.RefCount) != 1 {
+			t.Errorf("caller 2 RefCount = %d, want 1", atomic.LoadInt32(&inst2.RefCount))
+		}
+
+		// (b) Lone pinned Launch caller cancels early: startup still publishes pinned Session with RefCount==0.
+		cPin, cancelPin := context.WithCancel(ctx)
+		pinErr := make(chan error, 1)
+		go func() {
+			_, _, err := bm.Launch(cPin, AcquireOptions{ID: "pin-detach", Headless: boolPtr(true)})
+			pinErr <- err
+		}()
+		deadline = time.Now().Add(2 * time.Second)
+		for {
+			bm.mu.RLock()
+			_, ok := bm.starting["pin-detach"]
+			bm.mu.RUnlock()
+			if ok {
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Fatal("pin-detach never entered starting map")
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
+		cancelPin()
+		if err := <-pinErr; !errors.Is(err, context.Canceled) {
+			t.Errorf("canceled pinned caller = %v, want context.Canceled", err)
+		}
+		deadline = time.Now().Add(3 * time.Second)
+		for {
+			bm.mu.RLock()
+			inst, ok := bm.instances["pin-detach"]
+			_, stillStarting := bm.starting["pin-detach"]
+			bm.mu.RUnlock()
+			if ok {
+				if !inst.Pinned || atomic.LoadInt32(&inst.RefCount) != 0 {
+					t.Errorf("pin-detach state: pinned=%v ref=%d, want true/0", inst.Pinned, atomic.LoadInt32(&inst.RefCount))
+				}
+				break
+			}
+			if !stillStarting || time.Now().After(deadline) {
+				t.Fatal("pin-detach was not published after pinned caller disconnect")
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+	})
+
+	t.Run("failed start cleans newly created dirs, preserves existing durable dir and reaps stalled child", func(t *testing.T) {
 		installBrowserShim(t, "exit")
 		ctx := context.Background()
 		customDir := t.TempDir()
@@ -367,6 +527,76 @@ func TestBrowserManager_ConcurrentStartupAndCleanup(t *testing.T) {
 		if _, err := os.Stat(filepath.Join(customDir, "brandnew")); !os.IsNotExist(err) {
 			t.Errorf("expected newly created durable profile dir to be removed on failed start, err=%v", err)
 		}
+
+		// Pre-existing durable Profile directory with sentinel file must be preserved on failed start.
+		existingDir := filepath.Join(customDir, "existing-keep")
+		if err := os.Mkdir(existingDir, 0o700); err != nil {
+			t.Fatalf("mkdir existing: %v", err)
+		}
+		sentinel := filepath.Join(existingDir, "keep.txt")
+		if err := os.WriteFile(sentinel, []byte("keep"), 0o600); err != nil {
+			t.Fatalf("write sentinel: %v", err)
+		}
+		if _, err := bm.GetOrCreate(ctx, AcquireOptions{ID: "fail-existing", ProfileID: strPtr("existing-keep"), Headless: boolPtr(true)}); err == nil {
+			t.Fatal("expected fail-existing to fail")
+		}
+		if _, err := os.Stat(sentinel); err != nil {
+			t.Errorf("expected pre-existing durable dir and sentinel to be preserved, err=%v", err)
+		}
+
+		// Live stalled child with lone unpinned waiter disconnect is terminated, reaped and cleaned up.
+		installBrowserShim(t, "stall")
+		cStall, cancelStall := context.WithTimeout(ctx, 200*time.Millisecond)
+		defer cancelStall()
+		if _, err := bm.GetOrCreate(cStall, AcquireOptions{ID: "stall-ephem", Headless: boolPtr(true)}); err == nil {
+			t.Fatal("expected stall-ephem to fail on canceled context")
+		}
+		deadline := time.Now().Add(3 * time.Second)
+		for {
+			bm.mu.RLock()
+			_, stillStarting := bm.starting["stall-ephem"]
+			bm.mu.RUnlock()
+			if !stillStarting {
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Fatal("stall-ephem stayed in starting map after cancellation")
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		if _, err := os.Stat(filepath.Join(os.TempDir(), "surf-ephemeral-stall-ephem")); !os.IsNotExist(err) {
+			t.Errorf("expected stalled ephemeral scratch dir to be removed, err=%v", err)
+		}
+	})
+
+	t.Run("exclusivity across termProf and deleting guards", func(t *testing.T) {
+		ctx := context.Background()
+		bm := NewBrowserManager(t.TempDir())
+
+		bm.mu.Lock()
+		termCh := make(chan struct{})
+		bm.termProf["term-prof"] = termCh
+		bm.deleting["del-prof"] = struct{}{}
+		bm.mu.Unlock()
+
+		if _, err := bm.GetOrCreate(ctx, AcquireOptions{ID: "s-term", ProfileID: strPtr("term-prof")}); !errors.Is(err, ErrProfileInUse) {
+			t.Errorf("expected ErrProfileInUse during termProf, got %v", err)
+		}
+		if err := bm.DeleteProfile(ctx, "term-prof"); !errors.Is(err, ErrProfileInUse) {
+			t.Errorf("expected DeleteProfile ErrProfileInUse during termProf, got %v", err)
+		}
+		if _, err := bm.GetOrCreate(ctx, AcquireOptions{ID: "s-del", ProfileID: strPtr("del-prof")}); !errors.Is(err, ErrProfileInUse) {
+			t.Errorf("expected ErrProfileInUse during deleting, got %v", err)
+		}
+		if err := bm.DeleteProfile(ctx, "del-prof"); !errors.Is(err, ErrProfileInUse) {
+			t.Errorf("expected DeleteProfile ErrProfileInUse during deleting, got %v", err)
+		}
+
+		bm.mu.Lock()
+		delete(bm.termProf, "term-prof")
+		close(termCh)
+		delete(bm.deleting, "del-prof")
+		bm.mu.Unlock()
 	})
 
 	t.Run("Terminate cancels in-flight start and cleans up before returning", func(t *testing.T) {

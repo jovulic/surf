@@ -859,6 +859,13 @@ func TestV1BrowserAndProfileAPI(t *testing.T) {
 		if respGet.StatusCode != http.StatusOK {
 			t.Fatalf("GET status = %d, want 200", respGet.StatusCode)
 		}
+		var getRes map[string]any
+		if err := json.NewDecoder(respGet.Body).Decode(&getRes); err != nil {
+			t.Fatalf("decode GET response: %v", err)
+		}
+		if getRes["name"] != "browsers/job-42" || getRes["id"] != "job-42" || getRes["profile_id"] != "work" || getRes["headless"] != true {
+			t.Errorf("unexpected GET resource: %+v", getRes)
+		}
 
 		// DELETE /v1/profiles/work while job-42 is active returns 409.
 		reqDelProf, _ := http.NewRequest(http.MethodDelete, srv.URL+"/v1/profiles/work", nil)
@@ -911,9 +918,19 @@ func TestV1BrowserAndProfileAPI(t *testing.T) {
 		if err != nil {
 			t.Fatalf("DELETE unused profile: %v", err)
 		}
-		_ = respDelProf2.Body.Close()
+		defer func() { _ = respDelProf2.Body.Close() }()
 		if respDelProf2.StatusCode != http.StatusOK {
 			t.Errorf("DELETE unused profile status = %d, want 200", respDelProf2.StatusCode)
+		}
+		var delProfRes map[string]string
+		if err := json.NewDecoder(respDelProf2.Body).Decode(&delProfRes); err != nil {
+			t.Fatalf("decode DELETE profile response: %v", err)
+		}
+		if delProfRes["status"] != "deleted" || delProfRes["id"] != "work" {
+			t.Errorf("unexpected DELETE profile payload: %+v", delProfRes)
+		}
+		if _, err := os.Stat(filepath.Join(profilesDir, "work")); !os.IsNotExist(err) {
+			t.Errorf("expected profile directory 'work' to be removed, err=%v", err)
 		}
 		reqDelProf3, _ := http.NewRequest(http.MethodDelete, srv.URL+"/v1/profiles/work", nil)
 		respDelProf3, err := http.DefaultClient.Do(reqDelProf3)
@@ -925,14 +942,25 @@ func TestV1BrowserAndProfileAPI(t *testing.T) {
 			t.Errorf("DELETE missing profile status = %d, want 404", respDelProf3.StatusCode)
 		}
 
-		// Empty body succeeds with defaults (201).
+		// Empty body succeeds with defaults (201), omitting profile_id for Ephemeral Sessions.
 		respEmpty, err := http.Post(srv.URL+"/v1/browsers", "application/json", nil)
 		if err != nil {
 			t.Fatalf("POST empty body: %v", err)
 		}
-		_ = respEmpty.Body.Close()
+		defer func() { _ = respEmpty.Body.Close() }()
 		if respEmpty.StatusCode != http.StatusCreated {
 			t.Errorf("empty POST status = %d, want 201", respEmpty.StatusCode)
+		}
+		var emptyRes map[string]any
+		if err := json.NewDecoder(respEmpty.Body).Decode(&emptyRes); err != nil {
+			t.Fatalf("decode empty POST response: %v", err)
+		}
+		if _, hasProfile := emptyRes["profile_id"]; hasProfile {
+			t.Errorf("expected Ephemeral Session response to omit profile_id, got %+v", emptyRes)
+		}
+		emptyArgs := readFakeArgv(t, argvFile)
+		if !slices.Contains(emptyArgs, "--headless=new") || !slices.Contains(emptyArgs, "--proxy-server=http://default.example:8080") {
+			t.Errorf("empty POST did not apply Gateway defaults, args=%v", emptyArgs)
 		}
 		_ = bm.Terminate(context.Background(), respEmpty.Header.Get("X-Session-ID"))
 
@@ -990,25 +1018,131 @@ func TestV1BrowserAndProfileAPI(t *testing.T) {
 	})
 
 	t.Run("ID validation and extra_args ignored", func(t *testing.T) {
+		_ = os.Remove(argvFile)
+		beforeEntries, err := os.ReadDir(profilesDir)
+		if err != nil {
+			t.Fatalf("readdir profilesDir: %v", err)
+		}
+
+		assertJSON400 := func(t *testing.T, label string, resp *http.Response) {
+			t.Helper()
+			defer func() { _ = resp.Body.Close() }()
+			if resp.StatusCode != http.StatusBadRequest {
+				t.Errorf("%s status = %d, want 400", label, resp.StatusCode)
+				return
+			}
+			var body map[string]string
+			if err := json.NewDecoder(resp.Body).Decode(&body); err != nil || body["error"] == "" {
+				t.Errorf("%s expected JSON error body, got %v (err=%v)", label, body, err)
+			}
+		}
+
 		for _, badID := range []string{"a..b", ".hidden", strings.Repeat("x", 65)} {
 			resp, err := http.Get(srv.URL + "/v1/browsers/" + badID)
 			if err != nil {
 				t.Fatalf("GET bad ID %q: %v", badID, err)
 			}
-			_ = resp.Body.Close()
-			if resp.StatusCode != http.StatusBadRequest {
-				t.Errorf("GET /v1/browsers/%s status = %d, want 400", badID, resp.StatusCode)
-			}
+			assertJSON400(t, "GET /v1/browsers/"+badID, resp)
 
-			req, _ := http.NewRequest(http.MethodDelete, srv.URL+"/v1/profiles/"+badID, nil)
-			respDel, err := http.DefaultClient.Do(req)
+			reqDelB, _ := http.NewRequest(http.MethodDelete, srv.URL+"/v1/browsers/"+badID, nil)
+			respDelB, err := http.DefaultClient.Do(reqDelB)
+			if err != nil {
+				t.Fatalf("DELETE bad browser %q: %v", badID, err)
+			}
+			assertJSON400(t, "DELETE /v1/browsers/"+badID, respDelB)
+
+			reqDelP, _ := http.NewRequest(http.MethodDelete, srv.URL+"/v1/profiles/"+badID, nil)
+			respDelP, err := http.DefaultClient.Do(reqDelP)
 			if err != nil {
 				t.Fatalf("DELETE bad profile %q: %v", badID, err)
 			}
-			_ = respDel.Body.Close()
-			if respDel.StatusCode != http.StatusBadRequest {
-				t.Errorf("DELETE /v1/profiles/%s status = %d, want 400", badID, respDel.StatusCode)
+			assertJSON400(t, "DELETE /v1/profiles/"+badID, respDelP)
+		}
+
+		// Colon in ID reaching handler via custom method returns 400 JSON.
+		respColon, err := http.Get(srv.URL + "/v1/browsers/id:withcolon:connect")
+		if err != nil {
+			t.Fatalf("GET id:withcolon:connect: %v", err)
+		}
+		assertJSON400(t, "GET /v1/browsers/id:withcolon:connect", respColon)
+
+		// Body, form and query invalid IDs return 400 JSON.
+		for _, badID := range []string{"../etc", "foo/bar", "a..b", ".hidden", "id:withcolon", strings.Repeat("y", 65)} {
+			respPostID, err := http.Post(srv.URL+"/v1/browsers", "application/json", strings.NewReader(fmt.Sprintf(`{"id":%q}`, badID)))
+			if err != nil {
+				t.Fatalf("POST bad id %q: %v", badID, err)
 			}
+			assertJSON400(t, "POST id="+badID, respPostID)
+
+			respPostProf, err := http.Post(srv.URL+"/v1/browsers", "application/json", strings.NewReader(fmt.Sprintf(`{"profile_id":%q}`, badID)))
+			if err != nil {
+				t.Fatalf("POST bad profile_id %q: %v", badID, err)
+			}
+			assertJSON400(t, "POST profile_id="+badID, respPostProf)
+
+			respLaunch, err := http.PostForm(srv.URL+"/portal/launch", url.Values{"session_id": {badID}})
+			if err != nil {
+				t.Fatalf("launch bad session_id %q: %v", badID, err)
+			}
+			assertJSON400(t, "launch session_id="+badID, respLaunch)
+
+			respLaunchProf, err := http.PostForm(srv.URL+"/portal/launch", url.Values{"profile_id": {badID}})
+			if err != nil {
+				t.Fatalf("launch bad profile_id %q: %v", badID, err)
+			}
+			assertJSON400(t, "launch profile_id="+badID, respLaunchProf)
+
+			respTerm, err := http.PostForm(srv.URL+"/portal/terminate", url.Values{"id": {badID}})
+			if err != nil {
+				t.Fatalf("terminate bad id %q: %v", badID, err)
+			}
+			assertJSON400(t, "terminate id="+badID, respTerm)
+
+			q := url.QueryEscape(badID)
+			respConnProf, err := http.Get(srv.URL + "/v1/browsers/valid-id:connect?profile_id=" + q)
+			if err != nil {
+				t.Fatalf("connect bad profile_id %q: %v", badID, err)
+			}
+			assertJSON400(t, "connect profile_id="+badID, respConnProf)
+
+			respVncProf, err := http.Get(srv.URL + "/v1/browsers/valid-id:vnc?profile_id=" + q)
+			if err != nil {
+				t.Fatalf("vnc bad profile_id %q: %v", badID, err)
+			}
+			assertJSON400(t, "vnc profile_id="+badID, respVncProf)
+		}
+
+		// Multi-segment and colon-rewritten paths return 404 at routing time via RewriteWrapper/Gin.
+		for _, rawPath := range []string{"/v1/browsers/../etc", "/v1/browsers/foo/bar", "/v1/browsers/id:withcolon", "/v1/profiles/foo/bar", "/v1/profiles/id:withcolon"} {
+			respGet, err := http.Get(srv.URL + rawPath)
+			if err != nil {
+				t.Fatalf("GET raw %s: %v", rawPath, err)
+			}
+			_ = respGet.Body.Close()
+			if respGet.StatusCode != http.StatusNotFound {
+				t.Errorf("GET %s status = %d, want 404", rawPath, respGet.StatusCode)
+			}
+			reqDel, _ := http.NewRequest(http.MethodDelete, srv.URL+rawPath, nil)
+			respDel, err := http.DefaultClient.Do(reqDel)
+			if err != nil {
+				t.Fatalf("DELETE raw %s: %v", rawPath, err)
+			}
+			_ = respDel.Body.Close()
+			if respDel.StatusCode != http.StatusNotFound {
+				t.Errorf("DELETE %s status = %d, want 404", rawPath, respDel.StatusCode)
+			}
+		}
+
+		// Ensure no Chromium launch or profile directory creation occurred for invalid IDs.
+		if _, err := os.Stat(argvFile); !os.IsNotExist(err) {
+			t.Errorf("expected no Chromium launch on invalid IDs, argvFile err=%v", err)
+		}
+		afterEntries, err := os.ReadDir(profilesDir)
+		if err != nil {
+			t.Fatalf("readdir profilesDir after invalid IDs: %v", err)
+		}
+		if len(afterEntries) != len(beforeEntries) {
+			t.Errorf("expected no new profile dirs on invalid IDs, before=%d after=%d", len(beforeEntries), len(afterEntries))
 		}
 
 		// extra_args is ignored on :connect.
