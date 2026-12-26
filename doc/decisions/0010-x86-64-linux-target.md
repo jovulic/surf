@@ -11,11 +11,6 @@ Surf's container packaging currently pulls `x86_64` `s6-overlay` archives direct
 
 - Build and publish the Nix flake and OCI container image for `x86_64-linux` only, as described in [DELIVERY](../engineering/09_DELIVERY.md).
 
-## Code to change
-
-- Narrow `systems` in `flake.nix` to `[ "x86_64-linux" ]`.
-- Fix the tag-push git remote URL in `.github/workflows/release.yml`, which currently points to `jovulic/release-please-action.git` instead of `jovulic/surf.git`.
-
 ## Why
 
 - Keeping one Linux architecture avoids multi-arch `s6-overlay` branching, duplicate CI builds and Darwin evaluation mismatches.

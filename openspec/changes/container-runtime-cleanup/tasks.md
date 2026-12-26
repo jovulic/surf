@@ -25,8 +25,8 @@
 
 ## 4. Update decisions
 
-- [ ] 4.1 Clear resolved `Code to change` items in `/doc/decisions/0008-rootless-container-surf-user.md`, `/doc/decisions/0010-x86-64-linux-target.md`, `/doc/decisions/0016-repository-tooling-and-commits.md` (removing empty `## Code to change` sections), remove bullet 5 and narrow bullet 4 in `/doc/decisions/0009-runtime-config-and-auth.md` to `pxy/internal/config/config.go` and `pxy/config.json`, and remove bullet 1 from `/doc/decisions/0017-podman-container-integration-tests.md`.
-- [ ] 4.2 Run `nix develop -c just check` and verify doc links and formatting pass.
+- [x] 4.1 Clear resolved `Code to change` items in `/doc/decisions/0008-rootless-container-surf-user.md`, `/doc/decisions/0010-x86-64-linux-target.md`, `/doc/decisions/0016-repository-tooling-and-commits.md` (removing empty `## Code to change` sections), remove bullet 5 and narrow bullet 4 in `/doc/decisions/0009-runtime-config-and-auth.md` to `pxy/internal/config/config.go` and `pxy/config.json`, and remove bullet 1 from `/doc/decisions/0017-podman-container-integration-tests.md`.
+- [x] 4.2 Run `nix develop -c just check` and verify doc links and formatting pass.
 
 ## 5. Review before archive
 

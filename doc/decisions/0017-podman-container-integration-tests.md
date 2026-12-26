@@ -13,7 +13,6 @@ Unit tests in `pxy/` verify proxy logic and local Chromium launches, but they ca
 
 ## Code to change
 
-- Stop publishing unused port `9222` in `tst/orchestrate.go`.
 - Add a test case in `tst/main_proxy.go` that verifies container-wide `PROXY_URL` routing without passing `?proxy_server=`.
 - Pass `SURF_SECRET` into the test container once [D-0009](0009-runtime-config-and-auth.md) is implemented, and add a CI workflow job running `nix develop -c just check`.
 

@@ -13,10 +13,6 @@ Contributors and coding agents need pinned tool versions, one standard verificat
 - Run common workflows through root `justfile` recipes (`just check`, `just format`, `just test`, `just cit`, `just model`).
 - Plan behavior and code changes with OpenSpec in `openspec/`, and use three-letter Conventional Commit types including `spc`.
 
-## Code to change
-
-- Remove unused leftover packages (`wf-recorder`, `wlrctl`, `slurp`, `gst_all_1.*` and duplicate `pkgs.cage`) from `flake.nix` devShell and remove the unused `capture_test` recipe from `pxy/justfile`.
-
 ## Why
 
 - The flake, `just` and three-letter commit types are the standard across the team's repositories, keeping Conventional Commits' scopes and `!` while reading evenly in a log.

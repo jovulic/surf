@@ -18,8 +18,7 @@ Operators deploying Surf inside Podman, Docker or Kubernetes need to set authent
 - Read `SURF_SECRET`, `SURF_LOG_LEVEL`, `SURF_LOG_FORMAT`, `SURF_HEADLESS`, `SURF_PROFILES_DIR` and an optional config path override in `pxy/internal/config/config.go`.
 - Wire `conf.Service.ProxyServer`, `conf.Service.Headless` and `conf.Service.ProfilesDir` as defaults in `pxy/internal/service/service.go` and `pxy/internal/browser/manager.go` so unit tests use temporary directories instead of `$HOME/.config/surf/profiles/`.
 - Redact `service.secret` in startup logs in `pxy/main.go` and `config.Config`.
-- Remove the unused `config.Desktop` struct in `pxy/internal/config/config.go` and the `desktop` stanza from `img/modules/pxy.nix` and `pxy/config.json`.
-- Change the default baked container log level in `img/modules/pxy.nix` from `DEBUG` to `INFO`.
+- Remove the unused `config.Desktop` struct in `pxy/internal/config/config.go` and the `desktop` stanza from `pxy/config.json`.
 
 ## Why
 
