@@ -11,7 +11,7 @@ The repository splits into four three-letter subsystems plus documents and OpenS
 ```
 surf/
 ├── bws/        Browser package derivation (stock ungoogled-chromium)
-├── doc/        Product, engineering, decision and deferred documents
+├── doc/        Product, engineering, decision and deferral documents
 ├── img/        Declarative Nix container modules and image builder
 ├── openspec/   Detailed specs and reviewable change plans
 ├── pxy/        Go Gateway, Session manager and embedded Cockpit UI

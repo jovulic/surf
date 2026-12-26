@@ -2,7 +2,7 @@
 
 Each decision says what was chosen for one part of Surf, and why. A decision lists its choices briefly, and links to where they are described.
 
-Each has a Status, Area, Context, Decision, Why and Consequences. Code to change, Options considered, Notes, Deferred and Open questions follow only if needed.
+Each has a Status, Area, Context, Decision, Why and Consequences. Code to change, Options considered, Notes, Deferrals and Open questions follow only if needed.
 
 | ID | Decision | Area | Status | Summary |
 | --- | --- | --- | --- | --- |

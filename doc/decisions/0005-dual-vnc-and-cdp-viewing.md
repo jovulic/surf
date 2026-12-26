@@ -28,6 +28,6 @@ Operators inspecting or debugging remote browser Sessions need to view either a 
 - Desktop View covers the Container's single Cage compositor rather than isolated per-Session desktops ([D-0011](0011-cockpit-and-vnc-scope.md)).
 - Over high-latency WAN links, VNC bandwidth scales worse than adaptive video codecs.
 
-## Deferred
+## Deferrals
 
-- [DF-04 Zero-copy WebRTC streaming via Wayland screencopy](../deferred/04-webrtc-wayland-streaming.md)
+- [DF-0004 Zero-copy WebRTC streaming via Wayland screencopy](../deferrals/0004-webrtc-wayland-streaming.md)

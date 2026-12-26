@@ -8,7 +8,7 @@ Each fact lives in one place. Link to it rather than restating it.
 
 - `doc/product/` says what Surf is, who it is for, why, and the commitments it makes. Start at [PRODUCT](doc/product/01_PRODUCT.md).
 - `doc/engineering/` says how Surf is built, at a high level. Start at [OVERVIEW](doc/engineering/01_OVERVIEW.md). [SOURCE](doc/engineering/08_SOURCE.md) covers the layout, tooling and how code is written. `doc/engineering/models/` holds [Alloy models](doc/engineering/models/README.md) that verify the design's invariants and state transitions.
-- `doc/decisions/` records each choice and why it was made. `doc/deferred/` records work left for later on purpose.
+- `doc/decisions/` records each choice and why it was made. `doc/deferrals/` records work left for later on purpose.
 - `openspec/` holds the detail the documents leave out, as specs, and the changes that build Surf.
 
 The documents are the design Surf is built toward, whether or not it is built yet. They never track progress.

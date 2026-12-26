@@ -1,4 +1,4 @@
-# DF-02 Multi-engine browser support with Firefox
+# DF-0002 Multi-engine browser support with Firefox
 
 **Builds on:** [D-0007 Stock ungoogled-chromium](../decisions/0007-stock-ungoogled-chromium.md)
 **Users notice:** Yes

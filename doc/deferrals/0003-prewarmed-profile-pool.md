@@ -1,4 +1,4 @@
-# DF-03 Pre-warmed standby Session pool
+# DF-0003 Pre-warmed standby Session pool
 
 **Builds on:** [D-0015 Session lifecycle and storage](../decisions/0015-session-lifecycle-and-storage.md)
 **Users notice:** Yes

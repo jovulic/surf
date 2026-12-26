@@ -2,7 +2,7 @@ This file is the entry point to Surf's documents. It says what each one covers, 
 
 ## Purpose
 
-The product documents say what Surf is, who it is for, why it exists and what it promises. The engineering documents say how it is built. Decisions record each choice and why it was made, and deferred items record work left for later on purpose. The documents describe the design Surf is built toward, whether or not it is built yet. Detail that matters only to someone writing the code lives in `openspec/` and the source code.
+The product documents say what Surf is, who it is for, why it exists and what it promises. The engineering documents say how it is built. Decisions record each choice and why it was made, and deferrals record work left for later on purpose. The documents describe the design Surf is built toward, whether or not it is built yet. Detail that matters only to someone writing the code lives in `openspec/` and the source code.
 
 ## Index
 
@@ -26,7 +26,7 @@ This table lists every document in reading order.
 | Engineering | [FLOWS](engineering/13_FLOWS.md) | Step-by-step walk of every journey through the design |
 | Engineering | [Models](engineering/models/README.md) | Formal Alloy model verifying Session lifecycle and Profile isolation invariants |
 | Logs | [Decisions](decisions/README.md) | Every decision, with its status and a one-line summary |
-| Logs | [Deferred](deferred/README.md) | Work left for later on purpose, and when it would be worth doing |
+| Logs | [Deferrals](deferrals/README.md) | Work left for later on purpose, and when it would be worth doing |
 
 ## Reading paths
 
@@ -61,7 +61,7 @@ Numbered items carry an ID whose prefix says what they are. Cite them in designs
 | `C-nn` | Constraint | [PRODUCT](product/01_PRODUCT.md#constraints) |
 | `EP-nn` | Engineering principle | [PRINCIPLES](engineering/02_PRINCIPLES.md#principles) |
 | `D-nnnn` | Decision | [Decisions](decisions/README.md) |
-| `DF-nn` | Deferred item | [Deferred](deferred/README.md) |
+| `DF-nnnn` | Deferral | [Deferrals](deferrals/README.md) |
 
 IDs are never reused or renumbered. A moved or removed item keeps its ID as a one-line note of what happened to it.
 
@@ -77,7 +77,7 @@ Follow these rules whenever editing documents under `doc/`.
 - **Each fact once.** Link to where a fact lives rather than restating it.
 - **One term per thing,** defined once in bold where it is first explained, and listed in [Terms](product/01_PRODUCT.md#terms).
 - **Documents explain, decisions argue.** A document says what is and links to the decision behind it. Reasons, worked examples, untested figures and code examples belong in decisions.
-- **Current design only.** Open questions are OPEN decisions. Deferred work is a deferred item, mentioned only by decisions.
+- **Current design only.** Open questions are OPEN decisions. Deferred work is a deferral, mentioned only by decisions.
 - **One shape per kind of document.** Each opens with a sentence saying what it covers, then At a glance, its own sections, then Decisions.
 - **Plain writing.** Short sentences, one idea each. At most one colon per sentence, and no semicolons joining clauses. Links sit on the words they explain, and IDs appear as trailing tags.
 - **Examples** use the example world, keys appear as code, tables include example rows and diagrams use Mermaid.

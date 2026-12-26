@@ -27,6 +27,6 @@ Running authentic desktop Chromium inside a container requires a real display se
 - Browsers connect using `--ozone-platform=wayland` over the headless backend without needing host display devices.
 - Graphical output uses software rendering unless hardware GPU passthrough is added later.
 
-## Deferred
+## Deferrals
 
-- [DF-01 GPU acceleration and WebGL virtualization](../deferred/01-gpu-acceleration-virglrenderer.md)
+- [DF-0001 GPU acceleration and WebGL virtualization](../deferrals/0001-gpu-acceleration-virglrenderer.md)

@@ -1,4 +1,4 @@
-# DF-01 GPU acceleration and WebGL virtualization
+# DF-0001 GPU acceleration and WebGL virtualization
 
 **Builds on:** [D-0002 Cage Wayland compositor](../decisions/0002-cage-wayland-compositor.md), [D-0007 Stock ungoogled-chromium](../decisions/0007-stock-ungoogled-chromium.md)
 **Users notice:** Yes
