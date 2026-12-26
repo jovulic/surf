@@ -59,6 +59,7 @@
               pkgs.cage
               pkgs.psmisc
               pkgs.jq
+              pkgs.nodejs
             ];
             OPENSPEC_TELEMETRY = "0";
             shellHook = ''

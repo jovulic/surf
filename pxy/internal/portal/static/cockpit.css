@@ -8,7 +8,7 @@
   --border-focus: #3b82f6;
   --text-primary: #f9fafb;
   --text-secondary: #9ca3af;
-  --text-muted: #6b7280;
+  --text-muted: #94a3b8;
   --primary: #2563eb;
   --primary-hover: #1d4ed8;
   --success: #10b981;
@@ -230,6 +230,12 @@ input[type="password"]:focus {
   cursor: pointer;
 }
 
+input[type="checkbox"] {
+  color-scheme: dark;
+  accent-color: var(--primary);
+  cursor: pointer;
+}
+
 .btn-primary {
   background: var(--primary);
   color: #fff;
@@ -420,6 +426,70 @@ input[type="password"]:focus {
   color: var(--text-primary);
 }
 
+/* Page View Navigation Bar */
+.cdp-nav-bar {
+  background: #0b101d;
+  border-bottom: 1px solid var(--border-color);
+  padding: 6px 18px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.cdp-url-form {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+}
+
+.cdp-url-input {
+  flex: 1;
+  width: 100%;
+  padding: 5px 10px;
+  background: var(--bg-input);
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  color: var(--text-primary);
+  font-size: 12px;
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.cdp-url-input:focus {
+  border-color: var(--border-focus);
+  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.2);
+}
+
+.cdp-url-input:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.btn-nav {
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  color: var(--text-secondary);
+  padding: 5px 10px;
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.btn-nav:hover:not(:disabled) {
+  background: var(--bg-card-hover);
+  color: var(--text-primary);
+}
+
+.btn-nav:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 /* Screen Area */
 .screen-container {
   flex: 1;
@@ -449,6 +519,11 @@ input[type="password"]:focus {
 }
 
 .empty-state {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  flex: 1;
   text-align: center;
   padding: 60px 20px;
   color: var(--text-secondary);
@@ -533,8 +608,8 @@ input[type="password"]:focus {
 /* Toast Notification */
 .toast {
   position: fixed;
-  bottom: 20px;
-  right: 20px;
+  bottom: 84px;
+  right: 24px;
   background: #1f2937;
   border: 1px solid #374151;
   color: #f9fafb;
@@ -544,6 +619,7 @@ input[type="password"]:focus {
   font-weight: 500;
   box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.4);
   display: none;
+  pointer-events: none;
   z-index: 1000;
 }
 

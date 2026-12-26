@@ -2,18 +2,19 @@ package templates
 
 import (
 	"fmt"
+	"strconv"
 	"github.com/jovulic/surf/pxy/internal/browser"
 )
 
 templ SessionsList(browsers []browser.ProfileConfig) {
 	if len(browsers) == 0 {
-		<div style="text-align: center; padding: 24px 0; color: #6b7280; font-size: 13px;">
+		<div style="text-align: center; padding: 24px 0; color: var(--text-muted); font-size: 13px;">
 			No active browser sessions.
 		</div>
 	} else {
 		<div class="sessions-list">
 			for _, b := range browsers {
-				<div class="session-item" data-id={ b.ID }>
+				<div class="session-item" data-id={ b.ID } data-headless={ strconv.FormatBool(b.Headless) }>
 					<div class="session-info">
 						<div class="session-id">{ b.ID }</div>
 						<div class="session-meta">
@@ -34,7 +35,7 @@ templ SessionsList(browsers []browser.ProfileConfig) {
 						<button
 							type="button"
 							class="btn-sm btn-attach"
-							onclick={ templ.ComponentScript{Call: fmt.Sprintf("cockpit.attach('%s', 'cdp')", b.ID)} }
+							onclick={ templ.ComponentScript{Call: fmt.Sprintf("cockpit.attach('%s', 'cdp', %t)", b.ID, b.Headless)} }
 						>
 							View
 						</button>

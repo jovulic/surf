@@ -2,8 +2,12 @@
 build:
     go build
 
+# Run JavaScript unit tests for the embedded portal CDP client.
+test-js:
+    node --test internal/portal/cdp_client_test.mjs
+
 # Run unit tests across all internal packages.
-test *args="":
+test *args="": test-js
     go test {{args}} ./...
 
 # Run the proxy locally with development configuration.

@@ -28,6 +28,56 @@
         font-size: 16px;
         color: #f8fafc;
       }
+      #cdp-nav-bar {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 6px 16px;
+        background: #0f172a;
+        border-bottom: 1px solid #334155;
+      }
+      .cdp-url-form {
+        display: flex;
+        flex: 1;
+        align-items: center;
+        gap: 6px;
+        margin: 0;
+      }
+      .cdp-url-input {
+        flex: 1;
+        background: #020617;
+        border: 1px solid #334155;
+        border-radius: 4px;
+        color: #f8fafc;
+        font-size: 13px;
+        padding: 5px 10px;
+        outline: none;
+      }
+      .cdp-url-input:focus {
+        border-color: #3b82f6;
+      }
+      .cdp-url-input:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+      }
+      .btn-nav {
+        background: #1e293b;
+        border: 1px solid #334155;
+        color: #e2e8f0;
+        border-radius: 4px;
+        padding: 5px 10px;
+        font-size: 12px;
+        font-weight: 500;
+        cursor: pointer;
+      }
+      .btn-nav:hover:not(:disabled) {
+        background: #334155;
+        color: #fff;
+      }
+      .btn-nav:disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+      }
       .screen {
         flex: 1;
         position: relative;
@@ -64,11 +114,21 @@
       <h1 id="title">Page View (CDP) - Connecting...</h1>
       <span style="color: #94a3b8; font-size: 13px;">Click on the frame to focus and type (inputs are natively dispatched via CDP)</span>
     </div>
+    <div id="cdp-nav-bar">
+      <button type="button" id="cdp-back" class="btn-nav" title="Back" disabled>←</button>
+      <button type="button" id="cdp-forward" class="btn-nav" title="Forward" disabled>→</button>
+      <button type="button" id="cdp-reload" class="btn-nav" title="Reload" disabled>↻</button>
+      <form id="cdp-url-form" class="cdp-url-form">
+        <input type="text" id="cdp-url-input" class="cdp-url-input" placeholder="https://example.com" autocomplete="off" spellcheck="false" disabled />
+        <button type="submit" id="cdp-go" class="btn-nav" disabled>Go</button>
+      </form>
+    </div>
     <div class="screen">
       <img id="cdp-img" alt="Page Screencast" tabindex="0" />
     </div>
     <div id="log">Log: Connecting to CDP WebSocket...</div>
 
+    <script src="/portal/static/cdp_client.js"></script>
     <script src="/portal/static/cdp_viewer.js"></script>
   </body>
 </html>

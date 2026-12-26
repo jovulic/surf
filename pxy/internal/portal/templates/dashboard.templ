@@ -141,6 +141,17 @@ templ DashboardPage(browsers []browser.ProfileConfig, durableProfiles []string, 
 						</div>
 					</div>
 
+					<!-- Page View Navigation Bar -->
+					<div id="cdp-nav-bar" class="cdp-nav-bar" style="display: flex;">
+						<button type="button" id="cdp-back" class="btn-nav" title="Back" disabled>←</button>
+						<button type="button" id="cdp-forward" class="btn-nav" title="Forward" disabled>→</button>
+						<button type="button" id="cdp-reload" class="btn-nav" title="Reload" disabled>↻</button>
+						<form id="cdp-url-form" class="cdp-url-form">
+							<input type="text" id="cdp-url-input" class="cdp-url-input" placeholder="https://example.com" autocomplete="off" spellcheck="false" disabled/>
+							<button type="submit" id="cdp-go" class="btn-nav btn-nav-go" disabled>Go</button>
+						</form>
+					</div>
+
 					<!-- Screen Display Container -->
 					<div id="screen-container" class="screen-container">
 						<div id="cdp-canvas-wrapper" style="display: flex;">

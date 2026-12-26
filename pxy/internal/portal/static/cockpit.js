@@ -1,21 +1,28 @@
 // Cockpit Client Orchestrator - Surf Browser Farm
 window.cockpit = (function () {
   let activeProfile = null;
+  let activeHeadless = false;
   let activeMode = "cdp"; // 'cdp' or 'vnc'
   let rfb = null;
-  let cdpWs = null;
-  let cdpMsgId = 1;
-  let cdpSessionId = null;
-  let cdpPending = new Map();
-  let cdpCreateTried = false;
+  let cdpClient = null;
+  let connToken = 0;
+  let vncConnTimer = null;
+  let toastTimer = null;
+  let attachSeq = 0;
+  const pollMetaByXhr = new WeakMap();
 
   function showToast(message) {
     const toast = document.getElementById("toast");
     if (!toast) return;
+    if (toastTimer) {
+      clearTimeout(toastTimer);
+      toastTimer = null;
+    }
     toast.textContent = message;
     toast.classList.add("show");
-    setTimeout(() => {
+    toastTimer = setTimeout(() => {
       toast.classList.remove("show");
+      toastTimer = null;
     }, 2800);
   }
 
@@ -25,250 +32,226 @@ window.cockpit = (function () {
     return `${wsProto}//${host}/v1/browsers/${profileId}:${method}`;
   }
 
+  function getNavElements() {
+    return {
+      bar: document.getElementById("cdp-nav-bar"),
+      back: document.getElementById("cdp-back"),
+      forward: document.getElementById("cdp-forward"),
+      reload: document.getElementById("cdp-reload"),
+      form: document.getElementById("cdp-url-form"),
+      input: document.getElementById("cdp-url-input"),
+      go: document.getElementById("cdp-go")
+    };
+  }
+
+  function resetNavBar() {
+    const nav = getNavElements();
+    if (nav.back) nav.back.disabled = true;
+    if (nav.forward) nav.forward.disabled = true;
+    if (nav.reload) nav.reload.disabled = true;
+    if (nav.input) {
+      nav.input.value = "";
+      nav.input.disabled = true;
+    }
+    if (nav.go) nav.go.disabled = true;
+  }
+
+  function setNavReady() {
+    const nav = getNavElements();
+    if (nav.reload) nav.reload.disabled = false;
+    if (nav.input) nav.input.disabled = false;
+    if (nav.go) nav.go.disabled = false;
+  }
+
+  function setNavBarVisible(visible) {
+    const nav = getNavElements();
+    if (nav.bar) {
+      nav.bar.style.display = visible ? "flex" : "none";
+    }
+  }
+
+  function findSessionItem(sessionId) {
+    const container = document.getElementById("sessions-container");
+    if (!container || !sessionId) return null;
+    const items = container.querySelectorAll(".session-item");
+    for (const el of items) {
+      if (el.getAttribute("data-id") === sessionId) {
+        return el;
+      }
+    }
+    return null;
+  }
+
   function cleanupStreams() {
-    cdpSessionId = null;
-    cdpPending.clear();
-    cdpCreateTried = false;
+    connToken++;
+
+    if (vncConnTimer) {
+      clearTimeout(vncConnTimer);
+      vncConnTimer = null;
+    }
 
     if (rfb) {
+      const currentRfb = rfb;
+      rfb = null;
       try {
-        rfb.disconnect();
+        currentRfb.disconnect();
       } catch (e) {
         console.warn("Error disconnecting VNC:", e);
       }
-      rfb = null;
     }
 
-    if (cdpWs) {
+    if (cdpClient) {
+      const currentClient = cdpClient;
+      cdpClient = null;
       try {
-        cdpWs.close();
+        currentClient.close();
       } catch (e) {
-        console.warn("Error closing CDP socket:", e);
+        console.warn("Error closing CDP client:", e);
       }
-      cdpWs = null;
     }
+
+    resetNavBar();
 
     const vncDisplay = document.getElementById("vnc-display");
     if (vncDisplay) vncDisplay.innerHTML = "";
 
     const cdpImg = document.getElementById("cdp-img");
-    if (cdpImg) cdpImg.src = "";
+    if (cdpImg) {
+      cdpImg.src = "";
+      cdpImg.onmousedown = null;
+      cdpImg.onmouseup = null;
+      cdpImg.onmousemove = null;
+      cdpImg.onkeydown = null;
+      cdpImg.onkeyup = null;
+    }
   }
 
-  function showVncUnavailable(reason) {
+  function showVncUnavailable(reason, detail) {
     const vncWrapper = document.getElementById("vnc-display");
     if (!vncWrapper) return;
-    vncWrapper.innerHTML = `
-      <div style="color: #9ca3af; font-size: 13px; text-align: center; padding: 48px 20px; line-height: 1.6; max-width: 420px; margin: 0 auto;">
-        <div style="color: #f3f4f6; font-size: 15px; font-weight: 600; margin-bottom: 8px;">Desktop View Unavailable</div>
-        <div>${reason || "The desktop server (wayvnc) is not running on port 5900."}</div>
-        <div style="color: #6b7280; font-size: 12px; margin-top: 6px;">Desktop view requires the full container environment. Use Page View for direct browser control.</div>
-        <button class="btn-primary" style="margin-top: 18px; width: auto; padding: 8px 20px;" onclick="cockpit.switchMode('cdp')">
-          Switch to Page View
-        </button>
-      </div>`;
+    vncWrapper.innerHTML = "";
+
+    const box = document.createElement("div");
+    box.style.cssText = "color: #9ca3af; font-size: 13px; text-align: center; padding: 48px 20px; line-height: 1.6; max-width: 440px; margin: 0 auto;";
+
+    const heading = document.createElement("div");
+    heading.style.cssText = "color: #f3f4f6; font-size: 15px; font-weight: 600; margin-bottom: 8px;";
+    heading.textContent = "Desktop View Unavailable";
+
+    const msg = document.createElement("div");
+    msg.textContent = reason || "The desktop server (wayvnc) is not running on port 5900.";
+
+    const sub = document.createElement("div");
+    sub.style.cssText = "color: var(--text-muted); font-size: 12px; margin-top: 6px;";
+    sub.textContent = detail || "Desktop view requires the full container environment. Use Page View for direct browser control.";
+
+    const btn = document.createElement("button");
+    btn.className = "btn-primary";
+    btn.style.cssText = "margin-top: 18px; width: auto; padding: 8px 20px;";
+    btn.textContent = "Switch to Page View";
+    btn.onclick = () => switchMode("cdp");
+
+    box.appendChild(heading);
+    box.appendChild(msg);
+    box.appendChild(sub);
+    box.appendChild(btn);
+    vncWrapper.appendChild(box);
   }
 
-  function connectVNC(retryCount = 0) {
+  function connectVNC() {
+    const token = connToken;
+    const targetProfile = activeProfile;
     const vncWrapper = document.getElementById("vnc-display");
     const cdpWrapper = document.getElementById("cdp-canvas-wrapper");
-    if (!vncWrapper || !cdpWrapper) return;
+    if (!vncWrapper || !cdpWrapper || !targetProfile) return;
 
+    setNavBarVisible(false);
     vncWrapper.style.display = "flex";
     cdpWrapper.style.display = "none";
+
+    if (activeHeadless) {
+      showVncUnavailable(
+        "This session is running in headless mode (409 Conflict).",
+        "Desktop View requires a headful session. Start a session with Headless mode unchecked, or use Page View for direct browser control."
+      );
+      return;
+    }
+
     vncWrapper.innerHTML = '<div style="color: #9ca3af; font-size: 13px;">Connecting desktop stream...</div>';
 
-    if (!window.RFB) {
-      if (retryCount >= 8) {
+    const loadRfb = window.RFB
+      ? Promise.resolve(window.RFB)
+      : import("/portal/static/novnc/core/rfb.js").then((mod) => {
+          window.RFB = mod.default || mod;
+          return window.RFB;
+        });
+
+    loadRfb.then((RFB) => {
+      if (token !== connToken || activeProfile !== targetProfile || activeMode !== "vnc") {
+        return;
+      }
+      if (!RFB) {
         showVncUnavailable("Desktop client module could not be loaded.");
         return;
       }
-      setTimeout(() => connectVNC(retryCount + 1), 100);
-      return;
-    }
 
-    const wsUrl = getWsBaseUrl(activeProfile, "vnc");
-    vncWrapper.innerHTML = "";
+      const wsUrl = getWsBaseUrl(targetProfile, "vnc");
+      vncWrapper.innerHTML = "";
 
-    try {
-      rfb = new window.RFB(vncWrapper, wsUrl, {
-        credentials: { password: "" }
-      });
+      try {
+        const instance = new RFB(vncWrapper, wsUrl, {
+          credentials: { password: "" }
+        });
+        rfb = instance;
+        instance.scaleViewport = true;
+        instance.resizeSession = true;
 
-      rfb.scaleViewport = true;
-      rfb.resizeSession = true;
+        let connected = false;
+        vncConnTimer = setTimeout(() => {
+          vncConnTimer = null;
+          if (token === connToken && !connected && activeProfile === targetProfile && activeMode === "vnc") {
+            showVncUnavailable("Desktop view connection timed out. The wayvnc server is not active on this host.");
+          }
+        }, 2500);
 
-      let connected = false;
-      const connTimer = setTimeout(() => {
-        if (!connected && activeProfile && activeMode === "vnc") {
-          showVncUnavailable("Desktop view connection timed out. The wayvnc server is not active on this host.");
-        }
-      }, 2500);
+        instance.addEventListener("connect", () => {
+          if (token !== connToken) return;
+          connected = true;
+          if (vncConnTimer) {
+            clearTimeout(vncConnTimer);
+            vncConnTimer = null;
+          }
+          showToast(`Connected to ${targetProfile} (Desktop)`);
+        });
 
-      rfb.addEventListener("connect", () => {
-        connected = true;
-        clearTimeout(connTimer);
-        showToast(`Connected to ${activeProfile} (Desktop)`);
-      });
-
-      rfb.addEventListener("disconnect", (e) => {
-        clearTimeout(connTimer);
-        if (activeProfile && activeMode === "vnc") {
-          showVncUnavailable(e && e.detail && e.detail.clean ? "Desktop session disconnected." : "Desktop view connection closed (wayvnc server not reachable).");
-        }
-      });
-    } catch (err) {
-      console.error("VNC connection error:", err);
-      showVncUnavailable(`Failed to initialize desktop view: ${err.message}`);
-    }
-  }
-
-  function sendCdpCommand(method, params, opts) {
-    const options = opts || {};
-    if (options.sessionScoped && !cdpSessionId) {
-      return;
-    }
-    if (!cdpWs || cdpWs.readyState !== WebSocket.OPEN) {
-      return;
-    }
-    const id = cdpMsgId++;
-    const payload = {
-      id: id,
-      method: method,
-      params: params || {}
-    };
-    if (options.sessionScoped) {
-      payload.sessionId = cdpSessionId;
-    }
-    if (options.onReply) {
-      cdpPending.set(id, options.onReply);
-    }
-    cdpWs.send(JSON.stringify(payload));
-  }
-
-  function startPageScreencast(cdpImg) {
-    sendCdpCommand("Page.enable", {}, { sessionScoped: true });
-    sendCdpCommand("Page.startScreencast", {
-      format: "jpeg",
-      quality: 80,
-      maxWidth: 1280,
-      maxHeight: 720
-    }, { sessionScoped: true });
-    cdpImg.focus();
-  }
-
-  function attachPageTarget(targetId, cdpImg) {
-    sendCdpCommand("Target.attachToTarget", {
-      targetId: targetId,
-      flatten: true
-    }, {
-      onReply: (msg) => {
-        if (msg.error || !msg.result || !msg.result.sessionId) {
-          createAndAttachTarget(cdpImg);
-          return;
-        }
-        cdpSessionId = msg.result.sessionId;
-        showToast(`Connected to ${activeProfile}`);
-        startPageScreencast(cdpImg);
-      }
-    });
-  }
-
-  function createAndAttachTarget(cdpImg) {
-    if (cdpCreateTried) {
-      showToast(`Failed to attach page target for ${activeProfile}`);
-      return;
-    }
-    cdpCreateTried = true;
-    sendCdpCommand("Target.createTarget", { url: "about:blank" }, {
-      onReply: (msg) => {
-        if (msg.error || !msg.result || !msg.result.targetId) {
-          showToast(`Failed to create page target for ${activeProfile}`);
-          return;
-        }
-        attachPageTarget(msg.result.targetId, cdpImg);
-      }
-    });
-  }
-
-  function connectCDP() {
-    const vncWrapper = document.getElementById("vnc-display");
-    const cdpWrapper = document.getElementById("cdp-canvas-wrapper");
-    const cdpImg = document.getElementById("cdp-img");
-    if (!vncWrapper || !cdpWrapper || !cdpImg) return;
-
-    vncWrapper.style.display = "none";
-    cdpWrapper.style.display = "flex";
-    cdpSessionId = null;
-    cdpPending.clear();
-    cdpCreateTried = false;
-
-    const wsUrl = getWsBaseUrl(activeProfile, "connect");
-
-    try {
-      cdpWs = new WebSocket(wsUrl);
-
-      cdpWs.onopen = () => {
-        sendCdpCommand("Target.getTargets", {}, {
-          onReply: (msg) => {
-            if (msg.error || !msg.result || !Array.isArray(msg.result.targetInfos)) {
-              createAndAttachTarget(cdpImg);
-              return;
-            }
-            const page = msg.result.targetInfos.find((t) => t.type === "page");
-            if (page && page.targetId) {
-              attachPageTarget(page.targetId, cdpImg);
-            } else {
-              createAndAttachTarget(cdpImg);
-            }
+        instance.addEventListener("disconnect", (e) => {
+          if (token !== connToken) return;
+          if (vncConnTimer) {
+            clearTimeout(vncConnTimer);
+            vncConnTimer = null;
+          }
+          if (activeProfile === targetProfile && activeMode === "vnc") {
+            showVncUnavailable(e && e.detail && e.detail.clean ? "Desktop session disconnected." : "Desktop view connection closed (wayvnc server not reachable).");
           }
         });
-      };
-
-      cdpWs.onmessage = (event) => {
-        try {
-          const msg = JSON.parse(event.data);
-          if (msg.id && cdpPending.has(msg.id)) {
-            const cb = cdpPending.get(msg.id);
-            cdpPending.delete(msg.id);
-            cb(msg);
-            return;
-          }
-          if (msg.method === "Target.detachedFromTarget" && msg.params && msg.params.sessionId === cdpSessionId) {
-            cdpSessionId = null;
-            showToast(`Page target detached for ${activeProfile}`);
-            return;
-          }
-          if (msg.method === "Page.screencastFrame" && msg.sessionId === cdpSessionId) {
-            cdpImg.src = "data:image/jpeg;base64," + msg.params.data;
-            sendCdpCommand("Page.screencastFrameAck", {
-              sessionId: msg.params.sessionId
-            }, { sessionScoped: true });
-          }
-        } catch (e) {
-          console.error("CDP frame error:", e);
-        }
-      };
-
-      cdpWs.onclose = () => {
-        cdpSessionId = null;
-        cdpPending.clear();
-        if (activeProfile && activeMode === "cdp") {
-          showToast(`Session ${activeProfile} disconnected`);
-        }
-      };
-
-      setupCdpInputHandlers(cdpImg);
-    } catch (err) {
-      console.error("CDP connection error:", err);
-    }
+      } catch (err) {
+        console.error("VNC connection error:", err);
+        showVncUnavailable(`Failed to initialize desktop view: ${err.message}`);
+      }
+    }).catch((err) => {
+      if (token !== connToken || activeProfile !== targetProfile || activeMode !== "vnc") {
+        return;
+      }
+      console.error("Failed to load noVNC module:", err);
+      showVncUnavailable("Desktop client module could not be loaded.");
+    });
   }
 
-  function setupCdpInputHandlers(imgEl) {
+  function setupCdpInputHandlers(imgEl, client, token) {
     imgEl.tabIndex = 0;
 
     imgEl.onmousedown = (e) => {
-      if (!cdpSessionId || !imgEl.naturalWidth || !imgEl.naturalHeight) return;
+      if (token !== connToken || !client.getSessionId() || !imgEl.naturalWidth || !imgEl.naturalHeight) return;
       const rect = imgEl.getBoundingClientRect();
       const x = Math.round((e.clientX - rect.left) * (imgEl.naturalWidth / rect.width));
       const y = Math.round((e.clientY - rect.top) * (imgEl.naturalHeight / rect.height));
@@ -277,7 +260,7 @@ window.cockpit = (function () {
       if (e.button === 1) button = "middle";
       if (e.button === 2) button = "right";
 
-      sendCdpCommand("Input.dispatchMouseEvent", {
+      client.sendCommand("Input.dispatchMouseEvent", {
         type: "mousePressed",
         x: x,
         y: y,
@@ -287,7 +270,7 @@ window.cockpit = (function () {
     };
 
     imgEl.onmouseup = (e) => {
-      if (!cdpSessionId || !imgEl.naturalWidth || !imgEl.naturalHeight) return;
+      if (token !== connToken || !client.getSessionId() || !imgEl.naturalWidth || !imgEl.naturalHeight) return;
       const rect = imgEl.getBoundingClientRect();
       const x = Math.round((e.clientX - rect.left) * (imgEl.naturalWidth / rect.width));
       const y = Math.round((e.clientY - rect.top) * (imgEl.naturalHeight / rect.height));
@@ -296,7 +279,7 @@ window.cockpit = (function () {
       if (e.button === 1) button = "middle";
       if (e.button === 2) button = "right";
 
-      sendCdpCommand("Input.dispatchMouseEvent", {
+      client.sendCommand("Input.dispatchMouseEvent", {
         type: "mouseReleased",
         x: x,
         y: y,
@@ -305,12 +288,12 @@ window.cockpit = (function () {
     };
 
     imgEl.onmousemove = (e) => {
-      if (!cdpSessionId || !imgEl.naturalWidth || !imgEl.naturalHeight) return;
+      if (token !== connToken || !client.getSessionId() || !imgEl.naturalWidth || !imgEl.naturalHeight) return;
       const rect = imgEl.getBoundingClientRect();
       const x = Math.round((e.clientX - rect.left) * (imgEl.naturalWidth / rect.width));
       const y = Math.round((e.clientY - rect.top) * (imgEl.naturalHeight / rect.height));
 
-      sendCdpCommand("Input.dispatchMouseEvent", {
+      client.sendCommand("Input.dispatchMouseEvent", {
         type: "mouseMoved",
         x: x,
         y: y
@@ -318,15 +301,15 @@ window.cockpit = (function () {
     };
 
     imgEl.onkeydown = (e) => {
-      if (!cdpSessionId) return;
-      sendCdpCommand("Input.dispatchKeyEvent", {
+      if (token !== connToken || !client.getSessionId()) return;
+      client.sendCommand("Input.dispatchKeyEvent", {
         type: "keyDown",
         key: e.key,
         code: e.code,
         windowsVirtualKeyCode: e.keyCode
       }, { sessionScoped: true });
       if (e.key.length === 1) {
-        sendCdpCommand("Input.dispatchKeyEvent", {
+        client.sendCommand("Input.dispatchKeyEvent", {
           type: "char",
           text: e.key
         }, { sessionScoped: true });
@@ -335,8 +318,8 @@ window.cockpit = (function () {
     };
 
     imgEl.onkeyup = (e) => {
-      if (!cdpSessionId) return;
-      sendCdpCommand("Input.dispatchKeyEvent", {
+      if (token !== connToken || !client.getSessionId()) return;
+      client.sendCommand("Input.dispatchKeyEvent", {
         type: "keyUp",
         key: e.key,
         code: e.code,
@@ -346,11 +329,111 @@ window.cockpit = (function () {
     };
   }
 
-  function attach(profileId, mode) {
+  function connectCDP() {
+    const token = connToken;
+    const targetProfile = activeProfile;
+    const vncWrapper = document.getElementById("vnc-display");
+    const cdpWrapper = document.getElementById("cdp-canvas-wrapper");
+    const cdpImg = document.getElementById("cdp-img");
+    if (!vncWrapper || !cdpWrapper || !cdpImg || !targetProfile) return;
+
+    setNavBarVisible(true);
+    resetNavBar();
+    vncWrapper.style.display = "none";
+    cdpWrapper.style.display = "flex";
+
+    if (!window.SurfCdpClient) {
+      showToast("CDP client module failed to load");
+      return;
+    }
+
+    const wsUrl = getWsBaseUrl(targetProfile, "connect");
+    const nav = getNavElements();
+
+    const client = window.SurfCdpClient.createCdpClient({
+      wsUrl: wsUrl,
+      quality: 80,
+      onAttached: () => {
+        if (token !== connToken) return;
+        setNavReady();
+        showToast(`Connected to ${targetProfile}`);
+        cdpImg.focus();
+      },
+      onHistoryUpdate: (info) => {
+        if (token !== connToken) return;
+        if (nav.back) nav.back.disabled = !info.canGoBack;
+        if (nav.forward) nav.forward.disabled = !info.canGoForward;
+        if (nav.input && document.activeElement !== nav.input) {
+          nav.input.value = info.url || "";
+        }
+      },
+      onFrame: (data) => {
+        if (token !== connToken) return;
+        cdpImg.src = "data:image/jpeg;base64," + data;
+      },
+      onDetached: () => {
+        if (token !== connToken) return;
+        resetNavBar();
+        showToast(`Page target detached for ${targetProfile}`);
+      },
+      onClose: () => {
+        if (token !== connToken) return;
+        resetNavBar();
+        if (activeProfile === targetProfile && activeMode === "cdp") {
+          showToast(`Session ${targetProfile} disconnected`);
+        }
+      },
+      onError: (msg) => {
+        if (token !== connToken) return;
+        showToast(msg);
+      }
+    });
+
+    cdpClient = client;
+
+    if (nav.back) {
+      nav.back.onclick = () => {
+        if (token === connToken) client.goHistory(-1);
+      };
+    }
+    if (nav.forward) {
+      nav.forward.onclick = () => {
+        if (token === connToken) client.goHistory(1);
+      };
+    }
+    if (nav.reload) {
+      nav.reload.onclick = () => {
+        if (token === connToken) client.reload();
+      };
+    }
+    if (nav.form) {
+      nav.form.onsubmit = (e) => {
+        e.preventDefault();
+        if (token !== connToken || !nav.input) return;
+        const normalized = window.SurfCdpClient.normalizeUrl(nav.input.value);
+        if (!normalized) return;
+        nav.input.blur();
+        if (cdpImg) cdpImg.focus();
+        client.navigate(nav.input.value);
+      };
+    }
+
+    setupCdpInputHandlers(cdpImg, client, token);
+  }
+
+  function attach(profileId, mode, headless) {
     if (!profileId) return;
 
+    attachSeq++;
     activeProfile = profileId;
     activeMode = mode || "cdp";
+
+    if (typeof headless === "boolean") {
+      activeHeadless = headless;
+    } else {
+      const item = findSessionItem(profileId);
+      activeHeadless = item ? item.getAttribute("data-headless") === "true" : false;
+    }
 
     cleanupStreams();
 
@@ -407,7 +490,7 @@ window.cockpit = (function () {
 
   function highlightActiveSession(profileId) {
     document.querySelectorAll(".session-item").forEach((el) => {
-      if (el.getAttribute("data-id") === profileId) {
+      if (profileId && el.getAttribute("data-id") === profileId) {
         el.classList.add("active");
       } else {
         el.classList.remove("active");
@@ -418,10 +501,17 @@ window.cockpit = (function () {
   function detach() {
     cleanupStreams();
     activeProfile = null;
+    activeHeadless = false;
+
+    const profileLabel = document.getElementById("active-profile-label");
+    if (profileLabel) profileLabel.textContent = "";
+
+    const endpointUrlEl = document.getElementById("endpoint-url-text");
+    if (endpointUrlEl) endpointUrlEl.textContent = "";
 
     const emptyState = document.getElementById("empty-state");
     const activeView = document.getElementById("active-viewport");
-    if (emptyState) emptyState.style.display = "block";
+    if (emptyState) emptyState.style.display = "flex";
     if (activeView) activeView.style.display = "none";
 
     highlightActiveSession(null);
@@ -500,6 +590,37 @@ window.cockpit = (function () {
     }
   }
 
+  document.addEventListener("htmx:beforeRequest", (event) => {
+    const detail = event && event.detail;
+    if (!detail || !detail.target || detail.target.id !== "sessions-container" || !detail.xhr) {
+      return;
+    }
+    const path = (detail.pathInfo && detail.pathInfo.requestPath) || (detail.requestConfig && detail.requestConfig.path) || "";
+    pollMetaByXhr.set(detail.xhr, {
+      seq: attachSeq,
+      isTerminate: path.startsWith("/portal/terminate")
+    });
+  });
+
+  document.addEventListener("htmx:afterSwap", (event) => {
+    const detail = event && event.detail;
+    if (!detail || !detail.target || detail.target.id !== "sessions-container" || !activeProfile) {
+      return;
+    }
+    const meta = detail.xhr ? pollMetaByXhr.get(detail.xhr) : null;
+    if (meta && !meta.isTerminate && meta.seq < attachSeq) {
+      highlightActiveSession(activeProfile);
+      return;
+    }
+    const matched = findSessionItem(activeProfile);
+    if (!matched) {
+      detach();
+      return;
+    }
+    activeHeadless = matched.getAttribute("data-headless") === "true";
+    highlightActiveSession(activeProfile);
+  });
+
   return {
     attach,
     switchMode,
@@ -509,6 +630,6 @@ window.cockpit = (function () {
     onLaunch,
     onProfileSelectChange,
     onNewProfileInput,
-    getActiveProfile: () => activeProfile,
+    getActiveProfile: () => activeProfile
   };
 })();

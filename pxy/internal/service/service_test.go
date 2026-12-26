@@ -1199,6 +1199,7 @@ func TestPortalStaticAssetsAndOfflineNoVNC(t *testing.T) {
 		{path: "/login", cache: false},
 		{path: "/favicon.ico", contentType: "image/svg+xml", cache: true},
 		{path: "/portal/static/favicon.svg", contentType: "image/svg+xml", cache: true},
+		{path: "/portal/static/cdp_client.js", cache: true},
 		{path: "/portal/static/novnc/core/rfb.js", cache: true},
 		{path: "/portal/static/novnc/vendor/pako/lib/zlib/inflate.js", cache: true},
 	}
@@ -1281,5 +1282,23 @@ func TestPortalStaticAssetsAndOfflineNoVNC(t *testing.T) {
 	}
 	if !strings.Contains(pages["/vnc"], `import RFB from "/portal/static/novnc/core/rfb.js"`) {
 		t.Error("Standalone /vnc must import /portal/static/novnc/core/rfb.js")
+	}
+
+	navIDs := []string{
+		`id="cdp-nav-bar"`,
+		`id="cdp-back"`,
+		`id="cdp-forward"`,
+		`id="cdp-reload"`,
+		`id="cdp-url-form"`,
+		`id="cdp-url-input"`,
+		`id="cdp-go"`,
+		`src="/portal/static/cdp_client.js"`,
+	}
+	for _, page := range []string{"/", "/cdp"} {
+		for _, needle := range navIDs {
+			if !strings.Contains(pages[page], needle) {
+				t.Errorf("page %s missing %s", page, needle)
+			}
+		}
 	}
 }
