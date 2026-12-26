@@ -301,7 +301,7 @@ func (m *Browser) ProxyWebSocket(ctx context.Context, clientConn, browserConn *w
 
 	select {
 	case err := <-errc:
-		if err != nil && !websocket.IsCloseError(err, websocket.CloseGoingAway, websocket.CloseNormalClosure) {
+		if err != nil && !websocket.IsCloseError(err, websocket.CloseGoingAway, websocket.CloseNormalClosure, websocket.CloseNoStatusReceived) {
 			slogctx.Error(ctx, "proxy pipe error", slogctx.Err(err))
 		}
 	case <-ctx.Done():

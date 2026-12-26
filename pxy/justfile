@@ -12,8 +12,10 @@ dev *args="":
 
 alias run := dev
 
-# Regenerate Google Wire dependency injection code.
+# Regenerate Templ templates and Google Wire dependency injection code.
 generate:
+    if command -v templ >/dev/null; then templ generate; else go run github.com/a-h/templ/cmd/templ@v0.3.1001 generate; fi
+    wire ./...
     go generate ./...
 
 # Run linters on Go source code.

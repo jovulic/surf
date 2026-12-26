@@ -2,6 +2,8 @@
 package service
 
 import (
+	"crypto/rand"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -9,6 +11,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/gorilla/websocket"
 	"github.com/jovulic/surf/pxy/internal/browser"
+	"github.com/jovulic/surf/pxy/internal/config"
 	"github.com/jovulic/surf/pxy/internal/metrics"
 	"github.com/jovulic/surf/pxy/internal/portal"
 	slogctx "github.com/veqryn/slog-context"
@@ -21,20 +24,153 @@ var upgrader = websocket.Upgrader{
 type Service struct {
 	browserMgr *browser.BrowserManager
 	portal     *portal.Portal
+	secret     string
 }
 
 // NewService initializes a new Service instance.
-func NewService(b *browser.BrowserManager, p *portal.Portal) *Service {
+func NewService(b *browser.BrowserManager, p *portal.Portal, conf config.Config) *Service {
 	return &Service{
 		browserMgr: b,
 		portal:     p,
+		secret:     conf.Service.Secret,
 	}
 }
 
-// ServeDashboard serves the main launcher and session control dashboard by
-// delegating to the portal package.
+// ServeDashboard serves the main interactive Cockpit dashboard by querying
+// active sessions and durable profiles, then delegating rendering to the portal package.
 func (h *Service) ServeDashboard(c *gin.Context) {
-	h.portal.ServeDashboard(c)
+	active := h.browserMgr.ListActive()
+	durable := h.browserMgr.ListDurableProfiles()
+	h.portal.ServeDashboard(c, active, durable)
+}
+
+// ListProfiles returns all saved durable profiles on disk following lightweight Google AIP conventions.
+func (h *Service) ListProfiles(c *gin.Context) {
+	names := h.browserMgr.ListDurableProfiles()
+	type ProfileResource struct {
+		Name string `json:"name"`
+		ID   string `json:"id"`
+	}
+
+	resources := make([]ProfileResource, 0, len(names))
+	for _, n := range names {
+		resources = append(resources, ProfileResource{
+			Name: "profiles/" + n,
+			ID:   n,
+		})
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"profiles": resources,
+	})
+}
+
+// ServeSessions serves the active session list fragment for HTMX polling.
+func (h *Service) ServeSessions(c *gin.Context) {
+	active := h.browserMgr.ListActive()
+	h.portal.ServeSessions(c, active)
+}
+
+// ServeLogin serves the sign-in page, redirecting to the cockpit if already authenticated.
+func (h *Service) ServeLogin(c *gin.Context) {
+	if h.secret != "" {
+		if cookie, err := c.Cookie("surf_token"); err == nil && cookie == h.secret {
+			c.Redirect(http.StatusSeeOther, "/")
+			return
+		}
+	}
+	h.portal.ServeLogin(c, "", http.StatusOK)
+}
+
+// HandleLogin authenticates form submissions and sets the session cookie.
+func (h *Service) HandleLogin(c *gin.Context) {
+	token := c.PostForm("token")
+	if h.secret == "" || token == h.secret {
+		c.SetCookie("surf_token", token, 3600*24*7, "/", "", false, true)
+		c.Redirect(http.StatusSeeOther, "/")
+		return
+	}
+	h.portal.ServeLogin(c, "Invalid master secret token. Please check your credentials.", http.StatusUnauthorized)
+}
+
+// HandleLogout clears the authentication session cookie and redirects to /login.
+func (h *Service) HandleLogout(c *gin.Context) {
+	c.SetCookie("surf_token", "", -1, "/", "", false, true)
+	c.Redirect(http.StatusSeeOther, "/login")
+}
+
+// TerminateBrowser terminates an active browser instance by ID.
+func (h *Service) TerminateBrowser(c *gin.Context) {
+	id := c.Query("id")
+	if id == "" {
+		id = c.Param("browser_id")
+	}
+	if id != "" {
+		h.browserMgr.Terminate(c.Request.Context(), id)
+	}
+
+	if c.GetHeader("HX-Request") != "" {
+		active := h.browserMgr.ListActive()
+		h.portal.ServeSessions(c, active)
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{"status": "terminated", "id": id})
+}
+
+// HandleLaunch explicitly starts a browser session and pins it for interactive dashboard control.
+func (h *Service) HandleLaunch(c *gin.Context) {
+	ctx := c.Request.Context()
+	sessionID := c.PostForm("session_id")
+	if sessionID == "" {
+		sessionID = c.Query("session_id")
+	}
+	profileID := c.PostForm("profile_id")
+	if profileID == "" {
+		profileID = c.Query("profile_id")
+	}
+
+	if sessionID == "" {
+		b := make([]byte, 2)
+		_, _ = rand.Read(b)
+		if profileID != "" {
+			sessionID = fmt.Sprintf("%s-%x", profileID, b)
+		} else {
+			sessionID = fmt.Sprintf("session-%x", b)
+		}
+	}
+
+	headless := c.PostForm("headless") == "true" || c.PostForm("headless") == "on" || c.Query("headless") == "true"
+	cfg := browser.ProfileConfig{
+		ID:          sessionID,
+		ProfileID:   profileID,
+		ProxyServer: c.PostForm("proxy_server"),
+		Headless:    headless,
+		UserAgent:   c.PostForm("user_agent"),
+	}
+	if cfg.ProxyServer == "" {
+		cfg.ProxyServer = c.Query("proxy_server")
+	}
+	if cfg.UserAgent == "" {
+		cfg.UserAgent = c.Query("user_agent")
+	}
+
+	_, err := h.browserMgr.Launch(ctx, cfg)
+	if err != nil {
+		slogctx.Error(ctx, "failed to launch pinned browser session", slog.String("id", sessionID), slogctx.Err(err))
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+
+	c.Header("X-Session-ID", sessionID)
+
+	if c.GetHeader("HX-Request") != "" {
+		active := h.browserMgr.ListActive()
+		h.portal.ServeSessions(c, active)
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{"status": "launched", "id": sessionID, "profile_id": profileID})
 }
 
 // ServeCDPViewer serves the standalone CDP viewport screencast viewer by
@@ -76,6 +212,7 @@ func (h *Service) ConnectBrowser(c *gin.Context) {
 	headless := c.Query("headless") != "false"
 	cfg := browser.ProfileConfig{
 		ID:          browserID,
+		ProfileID:   c.Query("profile_id"),
 		ProxyServer: c.Query("proxy_server"),
 		Headless:    headless,
 		UserAgent:   c.Query("user_agent"),
@@ -132,6 +269,7 @@ func (h *Service) ConnectVNC(c *gin.Context) {
 	// Force headful execution for interactive VNC viewing.
 	cfg := browser.ProfileConfig{
 		ID:          browserID,
+		ProfileID:   c.Query("profile_id"),
 		ProxyServer: c.Query("proxy_server"),
 		Headless:    false,
 		UserAgent:   c.Query("user_agent"),

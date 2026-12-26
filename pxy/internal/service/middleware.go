@@ -23,8 +23,18 @@ func AuthMiddleware(secret string) gin.HandlerFunc {
 				token = authHeader[7:]
 			}
 		}
+		if token == "" {
+			if cookie, err := c.Cookie("surf_token"); err == nil && cookie != "" {
+				token = cookie
+			}
+		}
 
 		if token != secret {
+			if strings.Contains(c.GetHeader("Accept"), "text/html") && c.Request.Method == http.MethodGet {
+				c.Redirect(http.StatusFound, "/login")
+				c.Abort()
+				return
+			}
 			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
 			return
 		}

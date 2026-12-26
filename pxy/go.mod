@@ -3,6 +3,7 @@ module github.com/jovulic/surf/pxy
 go 1.25.4
 
 require (
+	github.com/a-h/templ v0.3.1001
 	github.com/alecthomas/kong v1.14.0
 	github.com/gin-gonic/gin v1.12.0
 	github.com/go-playground/mold/v4 v4.5.1

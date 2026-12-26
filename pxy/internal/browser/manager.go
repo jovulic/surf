@@ -7,6 +7,8 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"sort"
+	"strings"
 	"sync"
 	"sync/atomic"
 
@@ -14,22 +16,27 @@ import (
 )
 
 // ProfileConfig represents the custom browser launch and proxy configuration.
-// It maps to an isolated browser profile workspace.
+// ID identifies the active runtime session, while ProfileID represents the optional durable on-disk profile.
 type ProfileConfig struct {
 	ID          string   `json:"id"`
-	ProxyServer string   `json:"proxy_server"`
-	Headless    bool     `json:"headless"`
-	UserAgent   string   `json:"user_agent"`
-	ExtraArgs   []string `json:"extra_args"`
+	ProfileID   string   `json:"profile_id,omitempty"`
+	ProxyServer string   `json:"proxy_server,omitempty"`
+	Headless    bool     `json:"headless,omitempty"`
+	UserAgent   string   `json:"user_agent,omitempty"`
+	ExtraArgs   []string `json:"extra_args,omitempty"`
 }
 
 // BrowserInstance holds metadata and state for an active, running browser process.
 type BrowserInstance struct {
 	ID         string
+	ProfileID  string
 	Browser    *Browser
 	Port       int
 	ProfileDir string
 	RefCount   int32
+	Pinned     bool
+	Ephemeral  bool
+	Headless   bool
 }
 
 // BrowserManager manages a dynamic, thread-safe set of active browser instances.
@@ -58,18 +65,38 @@ func (bm *BrowserManager) GetOrCreate(ctx context.Context, cfg ProfileConfig) (*
 		return inst, nil
 	}
 
+	// Guard against active profile collisions: two concurrent sessions cannot bind to the same durable profile.
+	if cfg.ProfileID != "" {
+		for _, existing := range bm.instances {
+			if existing.ProfileID == cfg.ProfileID && existing.ID != cfg.ID {
+				return nil, fmt.Errorf("profile %q is already in use by active session %q", cfg.ProfileID, existing.ID)
+			}
+		}
+	}
+
 	// Not running, let's find a free port.
 	port, err := findFreePort()
 	if err != nil {
 		return nil, fmt.Errorf("failed to find free port for browser: %w", err)
 	}
 
-	// Prepare isolated profile directory.
-	home, err := os.UserHomeDir()
-	if err != nil {
-		home = os.TempDir()
+	// Prepare profile directory:
+	// - Ephemeral by default: placed under os.TempDir() (e.g. /tmp/surf-ephemeral-{session_id}) to avoid
+	//   disk bloat and leverage tmpfs. Cleaned up immediately when the session ends.
+	// - Durable by intention: when a ProfileID is explicitly specified, persistent state is preserved
+	//   under ~/.config/surf/profiles/{ProfileID}.
+	var profileDir string
+	isEphemeral := cfg.ProfileID == ""
+	if isEphemeral {
+		profileDir = filepath.Join(os.TempDir(), "surf-ephemeral-"+cfg.ID)
+	} else {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			home = os.TempDir()
+		}
+		profileDir = filepath.Join(home, ".config", "surf", "profiles", cfg.ProfileID)
 	}
-	profileDir := filepath.Join(home, ".config", "surf", "profiles", cfg.ID)
+
 	if err := os.MkdirAll(profileDir, 0o700); err != nil {
 		return nil, fmt.Errorf("failed to create profile directory: %w", err)
 	}
@@ -99,24 +126,50 @@ func (bm *BrowserManager) GetOrCreate(ctx context.Context, cfg ProfileConfig) (*
 		return nil, fmt.Errorf("failed to create browser instance: %w", err)
 	}
 
-	slogctx.Info(ctx, "starting browser instance", slog.String("id", cfg.ID), slog.Int("port", port), slog.String("profile_dir", profileDir))
+	slogctx.Info(ctx, "starting browser instance", slog.String("id", cfg.ID), slog.String("profile_id", cfg.ProfileID), slog.Int("port", port), slog.String("profile_dir", profileDir), slog.Bool("ephemeral", isEphemeral))
 	if err := browser.Start(ctx); err != nil {
 		return nil, fmt.Errorf("failed to start browser: %w", err)
 	}
 
 	inst := &BrowserInstance{
 		ID:         cfg.ID,
+		ProfileID:  cfg.ProfileID,
 		Browser:    browser,
 		Port:       port,
 		ProfileDir: profileDir,
 		RefCount:   1,
+		Ephemeral:  isEphemeral,
+		Headless:   cfg.Headless,
 	}
 
 	bm.instances[cfg.ID] = inst
 	return inst, nil
 }
 
-// Release decrements a connection reference. If it reaches 0, the browser is terminated.
+// Launch starts a browser instance and marks it Pinned so it stays running for interactive dashboard control.
+func (bm *BrowserManager) Launch(ctx context.Context, cfg ProfileConfig) (*BrowserInstance, error) {
+	bm.mu.Lock()
+	if inst, ok := bm.instances[cfg.ID]; ok {
+		inst.Pinned = true
+		bm.mu.Unlock()
+		return inst, nil
+	}
+	bm.mu.Unlock()
+
+	inst, err := bm.GetOrCreate(ctx, cfg)
+	if err != nil {
+		return nil, err
+	}
+
+	bm.mu.Lock()
+	inst.Pinned = true
+	atomic.AddInt32(&inst.RefCount, -1)
+	bm.mu.Unlock()
+
+	return inst, nil
+}
+
+// Release decrements a connection reference. If it reaches 0 and is not pinned, the browser is terminated.
 func (bm *BrowserManager) Release(ctx context.Context, id string) {
 	bm.mu.Lock()
 	defer bm.mu.Unlock()
@@ -127,12 +180,33 @@ func (bm *BrowserManager) Release(ctx context.Context, id string) {
 	}
 
 	newRef := atomic.AddInt32(&inst.RefCount, -1)
-	slogctx.Info(ctx, "released browser instance connection", slog.String("id", id), slog.Int("ref_count", int(newRef)))
-	if newRef <= 0 {
-		slogctx.Info(ctx, "ref_count hit 0, shutting down browser instance", slog.String("id", id))
+	slogctx.Info(ctx, "released browser instance connection", slog.String("id", id), slog.Int("ref_count", int(newRef)), slog.Bool("pinned", inst.Pinned))
+	if newRef <= 0 && !inst.Pinned {
+		slogctx.Info(ctx, "ref_count hit 0 on unpinned instance, shutting down", slog.String("id", id))
 		inst.Browser.Shutdown(ctx)
+		if inst.Ephemeral {
+			_ = os.RemoveAll(inst.ProfileDir)
+		}
 		delete(bm.instances, id)
 	}
+}
+
+// Terminate immediately shuts down and cleans up an active browser profile.
+func (bm *BrowserManager) Terminate(ctx context.Context, id string) {
+	bm.mu.Lock()
+	defer bm.mu.Unlock()
+
+	inst, ok := bm.instances[id]
+	if !ok {
+		return
+	}
+
+	slogctx.Info(ctx, "explicitly terminating browser instance", slog.String("id", id))
+	inst.Browser.Shutdown(ctx)
+	if inst.Ephemeral {
+		_ = os.RemoveAll(inst.ProfileDir)
+	}
+	delete(bm.instances, id)
 }
 
 // ShutdownAll gracefully terminates all active browser profiles.
@@ -143,6 +217,9 @@ func (bm *BrowserManager) ShutdownAll(ctx context.Context) {
 	for id, inst := range bm.instances {
 		slogctx.Info(ctx, "shutting down browser instance on exit", slog.String("id", id))
 		inst.Browser.Shutdown(ctx)
+		if inst.Ephemeral {
+			_ = os.RemoveAll(inst.ProfileDir)
+		}
 	}
 	bm.instances = make(map[string]*BrowserInstance)
 }
@@ -155,10 +232,34 @@ func (bm *BrowserManager) ListActive() []ProfileConfig {
 	list := make([]ProfileConfig, 0, len(bm.instances))
 	for _, inst := range bm.instances {
 		list = append(list, ProfileConfig{
-			ID: inst.ID,
+			ID:        inst.ID,
+			ProfileID: inst.ProfileID,
+			Headless:  inst.Headless,
 		})
 	}
 	return list
+}
+
+// ListDurableProfiles returns the names of all persistent profiles saved on disk.
+func (bm *BrowserManager) ListDurableProfiles() []string {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		home = os.TempDir()
+	}
+	baseDir := filepath.Join(home, ".config", "surf", "profiles")
+	entries, err := os.ReadDir(baseDir)
+	if err != nil {
+		return []string{}
+	}
+
+	var profiles []string
+	for _, entry := range entries {
+		if entry.IsDir() && !strings.HasPrefix(entry.Name(), ".") {
+			profiles = append(profiles, entry.Name())
+		}
+	}
+	sort.Strings(profiles)
+	return profiles
 }
 
 func findFreePort() (int, error) {

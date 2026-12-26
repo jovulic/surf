@@ -1,0 +1,43 @@
+package templates
+
+templ Layout(title string, authenticated bool) {
+	<!DOCTYPE html>
+	<html lang="en">
+		<head>
+			<meta charset="utf-8"/>
+			<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+			<title>{ title }</title>
+			<style>
+				html, body {
+					background-color: #090d16;
+					color: #f9fafb;
+					font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+					margin: 0;
+					padding: 0;
+				}
+			</style>
+			<link rel="stylesheet" href="/portal/static/cockpit.css"/>
+			<script src="/portal/static/htmx.min.js"></script>
+			<script type="module">
+				import RFB from 'https://cdn.jsdelivr.net/npm/@novnc/novnc@1.5.0/core/rfb.js';
+				window.RFB = RFB;
+			</script>
+			<script src="/portal/static/cockpit.js"></script>
+		</head>
+		<body>
+			<header class="navbar">
+				<div class="nav-brand">
+					<div class="brand-title">Surf</div>
+					<div class="brand-subtitle">Browser Engine</div>
+				</div>
+				<div class="nav-actions">
+					if authenticated {
+						<a href="/logout" class="btn-logout">Sign out</a>
+					}
+				</div>
+			</header>
+			{ children... }
+			<div id="toast" class="toast"></div>
+		</body>
+	</html>
+}

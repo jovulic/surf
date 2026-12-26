@@ -21,12 +21,21 @@ func RegisterRoutes(router *gin.Engine, h *Service, conf config.Config) {
 	router.GET("/health", h.Health)
 	router.GET("/metrics", gin.WrapH(promhttp.Handler()))
 
-	// Mount the Portal static asset file server.
+	// Mount the Portal static asset file server publicly for stylesheet and script access.
 	h.portal.RegisterStaticFS(router)
+
+	// Public authentication endpoints.
+	router.GET("/login", h.ServeLogin)
+	router.POST("/login", h.HandleLogin)
+	router.GET("/logout", h.HandleLogout)
 
 	authGroup := router.Group("/")
 	authGroup.Use(AuthMiddleware(conf.Service.Secret))
 	authGroup.GET("/", h.ServeDashboard)
+	authGroup.GET("/portal/sessions", h.ServeSessions)
+	authGroup.POST("/portal/launch", h.HandleLaunch)
+	authGroup.POST("/portal/terminate", h.TerminateBrowser)
+	authGroup.DELETE("/v1/browsers/:browser_id", h.TerminateBrowser)
 	authGroup.GET("/cdp", h.ServeCDPViewer)
 	authGroup.GET("/vnc", h.ServeVNCViewer)
 
@@ -34,6 +43,7 @@ func RegisterRoutes(router *gin.Engine, h *Service, conf config.Config) {
 	authGroup.GET("/v1/browsers/:browser_id/connect", h.ConnectBrowser)
 	authGroup.GET("/v1/browsers/:browser_id/vnc", h.ConnectVNC)
 	authGroup.GET("/v1/browsers", h.ListBrowsers)
+	authGroup.GET("/v1/profiles", h.ListProfiles)
 }
 
 // WireServer sets up the Gin engine and returns the HTTP server.

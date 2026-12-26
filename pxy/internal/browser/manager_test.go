@@ -3,6 +3,7 @@ package browser
 import (
 	"context"
 	"os"
+	"strings"
 	"testing"
 	"time"
 )
@@ -98,5 +99,127 @@ func TestBrowserManager_ShutdownAll(t *testing.T) {
 
 	if len(bm.ListActive()) != 0 {
 		t.Errorf("expected 0 active browsers after ShutdownAll, got %d", len(bm.ListActive()))
+	}
+}
+
+func TestBrowserManager_Terminate(t *testing.T) {
+	ctx := context.Background()
+	bm := NewBrowserManager()
+
+	cfg := ProfileConfig{
+		ID:       "test-terminate-profile",
+		Headless: true,
+	}
+
+	inst, err := bm.GetOrCreate(ctx, cfg)
+	if err != nil {
+		t.Fatalf("failed to create browser instance: %v", err)
+	}
+	defer os.RemoveAll(inst.ProfileDir)
+
+	if len(bm.ListActive()) != 1 {
+		t.Fatalf("expected 1 active browser, got %d", len(bm.ListActive()))
+	}
+
+	bm.Terminate(ctx, "test-terminate-profile")
+
+	if len(bm.ListActive()) != 0 {
+		t.Errorf("expected 0 active browsers after Terminate, got %d", len(bm.ListActive()))
+	}
+}
+
+func TestBrowserManager_Launch_Pinned(t *testing.T) {
+	ctx := context.Background()
+	bm := NewBrowserManager()
+
+	cfg := ProfileConfig{
+		ID:       "test-pinned-profile",
+		Headless: true,
+	}
+
+	inst, err := bm.Launch(ctx, cfg)
+	if err != nil {
+		t.Fatalf("failed to launch pinned browser instance: %v", err)
+	}
+	defer os.RemoveAll(inst.ProfileDir)
+
+	if !inst.Pinned {
+		t.Errorf("expected instance to be pinned")
+	}
+
+	// Release should not shut down pinned instance
+	bm.Release(ctx, "test-pinned-profile")
+
+	if len(bm.ListActive()) != 1 {
+		t.Errorf("expected pinned browser to stay active after Release, got %d", len(bm.ListActive()))
+	}
+
+	// Terminate should shut it down
+	bm.Terminate(ctx, "test-pinned-profile")
+
+	if len(bm.ListActive()) != 0 {
+		t.Errorf("expected 0 active browsers after Terminate, got %d", len(bm.ListActive()))
+	}
+}
+
+func TestBrowserManager_DurableAndAnonymousProfiles(t *testing.T) {
+	ctx := context.Background()
+	bm := NewBrowserManager()
+
+	// 1. Launch a durable profile session
+	cfgDurable := ProfileConfig{
+		ID:        "session-durable-1",
+		ProfileID: "my-persistent-profile",
+		Headless:  true,
+	}
+	instDurable, err := bm.GetOrCreate(ctx, cfgDurable)
+	if err != nil {
+		t.Fatalf("failed to create durable session: %v", err)
+	}
+	defer os.RemoveAll(instDurable.ProfileDir)
+
+	if instDurable.Ephemeral {
+		t.Errorf("expected durable session to not be ephemeral")
+	}
+
+	// Verify collision detection: another session cannot claim the same profile simultaneously
+	cfgCollision := ProfileConfig{
+		ID:        "session-durable-2",
+		ProfileID: "my-persistent-profile",
+		Headless:  true,
+	}
+	_, err = bm.GetOrCreate(ctx, cfgCollision)
+	if err == nil {
+		t.Errorf("expected collision error when second session claims active profile")
+	}
+
+	// 2. Launch an ephemeral session (default when ProfileID is omitted)
+	cfgEphemeral := ProfileConfig{
+		ID:       "session-ephemeral-1",
+		Headless: true,
+	}
+	instEphemeral, err := bm.GetOrCreate(ctx, cfgEphemeral)
+	if err != nil {
+		t.Fatalf("failed to create ephemeral session: %v", err)
+	}
+	if !instEphemeral.Ephemeral {
+		t.Errorf("expected session without ProfileID to be ephemeral")
+	}
+	if !strings.HasPrefix(instEphemeral.ProfileDir, os.TempDir()) {
+		t.Errorf("expected ephemeral profile dir to reside in os.TempDir(), got %s", instEphemeral.ProfileDir)
+	}
+	ephemeralDir := instEphemeral.ProfileDir
+
+	// Terminate ephemeral session: should clean up directory in os.TempDir()
+	bm.Terminate(ctx, "session-ephemeral-1")
+	if _, err := os.Stat(ephemeralDir); !os.IsNotExist(err) {
+		t.Errorf("expected ephemeral profile dir to be removed on terminate")
+	}
+
+	// Terminate durable session: should NOT remove directory
+	durableDir := instDurable.ProfileDir
+	bm.Terminate(ctx, "session-durable-1")
+	if _, err := os.Stat(durableDir); os.IsNotExist(err) {
+		t.Errorf("expected durable profile dir to persist on terminate")
 	}
 }

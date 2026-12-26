@@ -20,7 +20,7 @@ import (
 func WireApp(ctx context.Context, conf config.Config, term *graterm.Terminator) (*App, error) {
 	browserManager := browser.WireBrowserManager()
 	portalPortal := portal.WirePortal(conf)
-	serviceService := service.NewService(browserManager, portalPortal)
+	serviceService := service.NewService(browserManager, portalPortal, conf)
 	server, err := service.WireServer(ctx, conf, serviceService)
 	if err != nil {
 		return nil, err

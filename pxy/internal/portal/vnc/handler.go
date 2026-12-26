@@ -16,9 +16,10 @@ import (
 // ProxyBridge tunnels a WebSocket connection to a local TCP port (RFB/VNC
 // protocol) bidirectionally.
 func ProxyBridge(ctx context.Context, wsConn *websocket.Conn, tcpAddr string) {
-	tcpConn, err := net.DialTimeout("tcp", tcpAddr, 3*time.Second)
+	tcpConn, err := net.DialTimeout("tcp", tcpAddr, 1*time.Second)
 	if err != nil {
-		slogctx.Error(ctx, "failed to dial TCP VNC server", slog.String("addr", tcpAddr), slogctx.Err(err))
+		slogctx.Warn(ctx, "failed to dial VNC server (wayvnc may not be running)", slog.String("addr", tcpAddr), slogctx.Err(err))
+		_ = wsConn.WriteMessage(websocket.CloseMessage, websocket.FormatCloseMessage(websocket.CloseInternalServerErr, "wayvnc server not reachable"))
 		return
 	}
 	defer tcpConn.Close()

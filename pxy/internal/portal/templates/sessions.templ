@@ -1,0 +1,55 @@
+package templates
+
+import (
+	"fmt"
+	"github.com/jovulic/surf/pxy/internal/browser"
+)
+
+templ SessionsList(browsers []browser.ProfileConfig) {
+	if len(browsers) == 0 {
+		<div style="text-align: center; padding: 24px 0; color: #6b7280; font-size: 13px;">
+			No active browser sessions.
+		</div>
+	} else {
+		<div class="sessions-list">
+			for _, b := range browsers {
+				<div class="session-item" data-id={ b.ID }>
+					<div class="session-info">
+						<div class="session-id">{ b.ID }</div>
+						<div class="session-meta">
+							if b.ProfileID != "" {
+								<span style="color: #60a5fa;">profile: { b.ProfileID }</span>
+							} else {
+								<span>ephemeral</span>
+							}
+							<span>•</span>
+							if b.Headless {
+								<span>Headless</span>
+							} else {
+								<span>Desktop</span>
+							}
+						</div>
+					</div>
+					<div class="session-actions">
+						<button
+							type="button"
+							class="btn-sm btn-attach"
+							onclick={ templ.ComponentScript{Call: fmt.Sprintf("cockpit.attach('%s', 'cdp')", b.ID)} }
+						>
+							View
+						</button>
+						<button
+							type="button"
+							class="btn-sm btn-terminate"
+							hx-post={ fmt.Sprintf("/portal/terminate?id=%s", b.ID) }
+							hx-target="#sessions-container"
+							hx-swap="innerHTML"
+						>
+							Stop
+						</button>
+					</div>
+				</div>
+			}
+		</div>
+	}
+}

@@ -1,0 +1,35 @@
+package templates
+
+templ LoginPage(errorMsg string) {
+	@Layout("Surf - Sign In", false) {
+		<div class="login-container">
+			<div class="login-card">
+				<div class="login-header">
+					<h1 class="login-title">Surf</h1>
+					<p class="login-subtitle">Sign in with access token</p>
+				</div>
+				if errorMsg != "" {
+					<div class="error-banner">
+						<span>{ errorMsg }</span>
+					</div>
+				}
+				<form method="POST" action="/login">
+					<div class="form-group">
+						<label for="token">Access Token</label>
+						<input
+							type="password"
+							id="token"
+							name="token"
+							placeholder="Enter token"
+							required
+							autofocus
+						/>
+					</div>
+					<button type="submit" class="btn-primary" style="margin-top: 8px;">
+						Sign In
+					</button>
+				</form>
+			</div>
+		</div>
+	}
+}
