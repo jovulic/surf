@@ -18,7 +18,7 @@ import (
 // Injectors from wire.go:
 
 func WireApp(ctx context.Context, conf config.Config, term *graterm.Terminator) (*App, error) {
-	browserManager := browser.WireBrowserManager()
+	browserManager := browser.WireBrowserManager(conf)
 	portalPortal := portal.WirePortal(conf)
 	serviceService := service.NewService(browserManager, portalPortal, conf)
 	server, err := service.WireServer(ctx, conf, serviceService)

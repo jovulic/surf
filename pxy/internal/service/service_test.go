@@ -1,19 +1,31 @@
 package service_test
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
+	"fmt"
+	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"os/signal"
+	"path/filepath"
+	"slices"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/gorilla/websocket"
 	"github.com/jovulic/surf/pxy/internal/browser"
 	"github.com/jovulic/surf/pxy/internal/config"
 	"github.com/jovulic/surf/pxy/internal/portal"
 	"github.com/jovulic/surf/pxy/internal/service"
+	slogctx "github.com/veqryn/slog-context"
 )
 
 func TestMain(m *testing.M) {
@@ -21,8 +33,103 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
+// TestFakeChromiumHelper acts as a fake chromium binary when invoked via the shim script.
+func TestFakeChromiumHelper(t *testing.T) {
+	argvFile := os.Getenv("SURF_FAKE_CHROMIUM_ARGV")
+	if argvFile == "" {
+		return
+	}
+
+	var args []string
+	for i, arg := range os.Args {
+		if arg == "--" {
+			args = os.Args[i+1:]
+			break
+		}
+	}
+
+	var port string
+	for _, arg := range args {
+		if p, ok := strings.CutPrefix(arg, "--remote-debugging-port="); ok {
+			port = p
+		}
+	}
+
+	encoded, err := json.Marshal(args)
+	if err != nil {
+		os.Exit(2)
+	}
+	if err := os.WriteFile(argvFile, encoded, 0o600); err != nil {
+		os.Exit(3)
+	}
+
+	ln, err := net.Listen("tcp", "127.0.0.1:"+port)
+	if err != nil {
+		os.Exit(4)
+	}
+	defer func() { _ = ln.Close() }()
+
+	upgrader := websocket.Upgrader{CheckOrigin: func(r *http.Request) bool { return true }}
+	mux := http.NewServeMux()
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	})
+	mux.HandleFunc("/json/list", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = fmt.Fprintf(w, `[{"type":"page","webSocketDebuggerUrl":"ws://127.0.0.1:%s/devtools/page/1"}]`, port)
+	})
+	mux.HandleFunc("/devtools/page/1", func(w http.ResponseWriter, r *http.Request) {
+		conn, err := upgrader.Upgrade(w, r, nil)
+		if err != nil {
+			return
+		}
+		defer func() { _ = conn.Close() }()
+		for {
+			if _, _, err := conn.ReadMessage(); err != nil {
+				return
+			}
+		}
+	})
+
+	srv := &http.Server{Handler: mux}
+	go func() { _ = srv.Serve(ln) }()
+
+	sigCh := make(chan os.Signal, 1)
+	signal.Notify(sigCh, syscall.SIGTERM, syscall.SIGINT)
+	<-sigCh
+	_ = srv.Close()
+}
+
+func installFakeChromium(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	argvFile := filepath.Join(dir, "argv.json")
+	shimPath := filepath.Join(dir, "chromium")
+	testBin := strings.ReplaceAll(os.Args[0], "'", "'\\''")
+	script := fmt.Sprintf("#!/bin/sh\nexec '%s' -test.run='^TestFakeChromiumHelper$' -- \"$@\"\n", testBin)
+	if err := os.WriteFile(shimPath, []byte(script), 0o755); err != nil {
+		t.Fatalf("write fake chromium shim: %v", err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("SURF_FAKE_CHROMIUM_ARGV", argvFile)
+	return argvFile
+}
+
+func readFakeArgv(t *testing.T, argvFile string) []string {
+	t.Helper()
+	data, err := os.ReadFile(argvFile)
+	if err != nil {
+		t.Fatalf("read fake chromium argv: %v", err)
+	}
+	var args []string
+	if err := json.Unmarshal(data, &args); err != nil {
+		t.Fatalf("decode fake chromium argv: %v", err)
+	}
+	return args
+}
+
 func TestHealth(t *testing.T) {
-	pm := browser.NewBrowserManager()
+	pm := browser.NewBrowserManager(t.TempDir())
 	s := service.NewService(pm, nil, config.Config{})
 	router := gin.New()
 	router.GET("/health", s.Health)
@@ -95,7 +202,7 @@ func TestAuthMiddleware(t *testing.T) {
 func TestLoginFlow(t *testing.T) {
 	var conf config.Config
 	conf.Service.Secret = "my-secret-key"
-	bm := browser.NewBrowserManager()
+	bm := browser.NewBrowserManager(t.TempDir())
 	port := portal.NewPortal(conf)
 	svc := service.NewService(bm, port, conf)
 
@@ -124,7 +231,7 @@ func TestLoginFlow(t *testing.T) {
 		t.Errorf("expected 401 for wrong token, got %d", rr.Code)
 	}
 
-	// 3. POST /login with valid token sets cookie and redirects
+	// 3. POST /login with valid token sets cookie with HttpOnly and SameSite=Lax and redirects
 	formData.Set("token", "my-secret-key")
 	req, _ = http.NewRequest(http.MethodPost, "/login", strings.NewReader(formData.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
@@ -144,6 +251,12 @@ func TestLoginFlow(t *testing.T) {
 	if authCookie == nil || authCookie.Value != "my-secret-key" {
 		t.Fatalf("expected surf_token cookie to be set with 'my-secret-key'")
 	}
+	if !authCookie.HttpOnly {
+		t.Error("expected login cookie to have HttpOnly")
+	}
+	if authCookie.SameSite != http.SameSiteLaxMode {
+		t.Errorf("expected login cookie SameSite=Lax, got %v", authCookie.SameSite)
+	}
 
 	// 4. GET / with auth cookie renders dashboard
 	req, _ = http.NewRequest(http.MethodGet, "/", nil)
@@ -157,7 +270,7 @@ func TestLoginFlow(t *testing.T) {
 		t.Errorf("expected dashboard to contain 'Surf'")
 	}
 
-	// 5. GET /logout clears cookie and redirects to /login
+	// 5. GET /logout clears cookie with HttpOnly and SameSite=Lax and redirects to /login
 	req, _ = http.NewRequest(http.MethodGet, "/logout", nil)
 	rr = httptest.NewRecorder()
 	router.ServeHTTP(rr, req)
@@ -167,11 +280,24 @@ func TestLoginFlow(t *testing.T) {
 	if loc := rr.Header().Get("Location"); loc != "/login" {
 		t.Errorf("expected Location /login after logout, got %s", loc)
 	}
+	var logoutCookie *http.Cookie
+	for _, c := range rr.Result().Cookies() {
+		if c.Name == "surf_token" {
+			logoutCookie = c
+			break
+		}
+	}
+	if logoutCookie == nil {
+		t.Fatal("expected logout response to emit surf_token clearing cookie")
+	}
+	if !logoutCookie.HttpOnly || logoutCookie.SameSite != http.SameSiteLaxMode || logoutCookie.MaxAge >= 0 {
+		t.Errorf("unexpected logout cookie attributes: HttpOnly=%v SameSite=%v MaxAge=%d", logoutCookie.HttpOnly, logoutCookie.SameSite, logoutCookie.MaxAge)
+	}
 }
 
 func TestDashboardAndTerminate(t *testing.T) {
 	conf := config.Config{}
-	bm := browser.NewBrowserManager()
+	bm := browser.NewBrowserManager(t.TempDir())
 	port := portal.NewPortal(conf)
 	svc := service.NewService(bm, port, conf)
 
@@ -234,7 +360,7 @@ func TestDashboardAndTerminate(t *testing.T) {
 
 func TestStaticAssets(t *testing.T) {
 	conf := config.Config{}
-	bm := browser.NewBrowserManager()
+	bm := browser.NewBrowserManager(t.TempDir())
 	port := portal.NewPortal(conf)
 	svc := service.NewService(bm, port, conf)
 
@@ -271,7 +397,7 @@ func TestStaticAssets(t *testing.T) {
 
 func TestListProfiles(t *testing.T) {
 	conf := config.Config{}
-	bm := browser.NewBrowserManager()
+	bm := browser.NewBrowserManager(t.TempDir())
 	port := portal.NewPortal(conf)
 	svc := service.NewService(bm, port, conf)
 
@@ -287,4 +413,298 @@ func TestListProfiles(t *testing.T) {
 	if !strings.Contains(rr.Body.String(), "profiles") {
 		t.Errorf("expected JSON with 'profiles' key, got %s", rr.Body.String())
 	}
+}
+
+func TestSlogMiddleware_QueryRedaction(t *testing.T) {
+	tests := []struct {
+		name      string
+		target    string
+		wantParts []string
+		denyParts []string
+	}{
+		{
+			name:      "valid token and sibling param",
+			target:    "/v1/browsers?token=s3cr3t&proxy_server=http://proxy.example:8080",
+			wantParts: []string{"token=REDACTED", "proxy_server=http%3A%2F%2Fproxy.example%3A8080"},
+			denyParts: []string{"s3cr3t"},
+		},
+		{
+			name:      "duplicate token params",
+			target:    "/v1/browsers?token=first-secret&token=second-secret",
+			wantParts: []string{"token=REDACTED&token=REDACTED"},
+			denyParts: []string{"first-secret", "second-secret"},
+		},
+		{
+			name:      "malformed query hides raw query",
+			target:    "/v1/browsers?token=s3cr3t&bad=%ZZ",
+			wantParts: []string{"[INVALID_QUERY]"},
+			denyParts: []string{"s3cr3t", "bad=%ZZ"},
+		},
+		{
+			name:      "query without token preserved",
+			target:    "/v1/browsers?proxy_server=http://proxy.example:8080",
+			wantParts: []string{"proxy_server=http://proxy.example:8080"},
+			denyParts: []string{"REDACTED"},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var buf bytes.Buffer
+			logger := slog.New(slog.NewTextHandler(&buf, nil))
+
+			router := gin.New()
+			router.Use(func(c *gin.Context) {
+				c.Request = c.Request.WithContext(slogctx.NewCtx(c.Request.Context(), logger))
+				c.Next()
+			})
+			router.Use(service.SlogMiddleware())
+			router.GET("/v1/browsers", func(c *gin.Context) { c.Status(http.StatusOK) })
+
+			req := httptest.NewRequest(http.MethodGet, tt.target, nil)
+			rr := httptest.NewRecorder()
+			router.ServeHTTP(rr, req)
+
+			out := buf.String()
+			for _, want := range tt.wantParts {
+				if !strings.Contains(out, want) {
+					t.Errorf("log %q missing %q", out, want)
+				}
+			}
+			for _, deny := range tt.denyParts {
+				if strings.Contains(out, deny) {
+					t.Errorf("log %q leaked %q", out, deny)
+				}
+			}
+		})
+	}
+}
+
+func TestDashboardHeadlessCheckbox(t *testing.T) {
+	for _, headlessDefault := range []bool{false, true} {
+		t.Run(fmt.Sprintf("headless=%v", headlessDefault), func(t *testing.T) {
+			var conf config.Config
+			conf.Service.Headless = headlessDefault
+			bm := browser.NewBrowserManager(t.TempDir())
+			port := portal.NewPortal(conf)
+			svc := service.NewService(bm, port, conf)
+
+			router := gin.New()
+			service.RegisterRoutes(router, svc, conf)
+
+			req := httptest.NewRequest(http.MethodGet, "/", nil)
+			rr := httptest.NewRecorder()
+			router.ServeHTTP(rr, req)
+			if rr.Code != http.StatusOK {
+				t.Fatalf("GET / returned %d", rr.Code)
+			}
+
+			body := rr.Body.String()
+			if !strings.Contains(body, `<input type="hidden" name="headless" value="false"`) {
+				t.Errorf("dashboard missing hidden headless=false input: %s", body)
+			}
+			checkboxIdx := strings.Index(body, `id="headless"`)
+			if checkboxIdx == -1 {
+				t.Fatal("dashboard missing headless checkbox")
+			}
+			tagEnd := strings.Index(body[checkboxIdx:], ">")
+			tag := body[checkboxIdx : checkboxIdx+tagEnd]
+			hasChecked := strings.Contains(tag, "checked")
+			if hasChecked != headlessDefault {
+				t.Errorf("checkbox tag %q checked=%v, want %v", tag, hasChecked, headlessDefault)
+			}
+		})
+	}
+}
+
+func TestServiceDefaultsAndOverrides(t *testing.T) {
+	argvFile := installFakeChromium(t)
+
+	newServer := func(t *testing.T, headless bool, proxy string) (*browser.BrowserManager, *httptest.Server) {
+		t.Helper()
+		var conf config.Config
+		conf.Service.Headless = headless
+		conf.Service.ProxyServer = proxy
+		bm := browser.NewBrowserManager(t.TempDir())
+		port := portal.NewPortal(conf)
+		svc := service.NewService(bm, port, conf)
+
+		router := gin.New()
+		service.RegisterRoutes(router, svc, conf)
+		srv := httptest.NewServer(service.NewRewriteWrapper(router.Handler()))
+		t.Cleanup(func() {
+			bm.ShutdownAll(context.Background())
+			srv.Close()
+		})
+		return bm, srv
+	}
+
+	t.Run("HandleLaunch defaults, overrides, form precedence and invalid bool", func(t *testing.T) {
+		bm, srv := newServer(t, true, "http://default.example:8080")
+		defer bm.ShutdownAll(context.Background())
+
+		// Omitted headless and proxy_server use defaults.
+		resp, err := http.PostForm(srv.URL+"/portal/launch", url.Values{"session_id": {"s-default"}})
+		if err != nil {
+			t.Fatalf("launch default: %v", err)
+		}
+		_ = resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("status = %d, want 200", resp.StatusCode)
+		}
+		args := readFakeArgv(t, argvFile)
+		if !slices.Contains(args, "--headless=new") {
+			t.Errorf("expected --headless=new in %v", args)
+		}
+		if !slices.Contains(args, "--proxy-server=http://default.example:8080") {
+			t.Errorf("expected default proxy in %v", args)
+		}
+		bm.Terminate(context.Background(), "s-default")
+
+		// Form hidden false + checkbox true resolves to headless=true; explicit proxy overrides default.
+		form := url.Values{
+			"session_id":   {"s-checked"},
+			"headless":     {"false", "true"},
+			"proxy_server": {"http://override.example:8080"},
+		}
+		resp, err = http.PostForm(srv.URL+"/portal/launch", form)
+		if err != nil {
+			t.Fatalf("launch checked: %v", err)
+		}
+		_ = resp.Body.Close()
+		args = readFakeArgv(t, argvFile)
+		if !slices.Contains(args, "--headless=new") {
+			t.Errorf("expected --headless=new for checked form, got %v", args)
+		}
+		if !slices.Contains(args, "--proxy-server=http://override.example:8080") {
+			t.Errorf("expected override proxy in %v", args)
+		}
+		bm.Terminate(context.Background(), "s-checked")
+
+		// Form headless=false overrides query headless=true.
+		resp, err = http.PostForm(srv.URL+"/portal/launch?headless=true", url.Values{
+			"session_id": {"s-form-wins"},
+			"headless":   {"false"},
+		})
+		if err != nil {
+			t.Fatalf("launch form wins: %v", err)
+		}
+		_ = resp.Body.Close()
+		args = readFakeArgv(t, argvFile)
+		if slices.Contains(args, "--headless=new") {
+			t.Errorf("expected form headless=false to override query true, got %v", args)
+		}
+		bm.Terminate(context.Background(), "s-form-wins")
+
+		// Case-insensitive "ON" with whitespace enables headless.
+		resp, err = http.PostForm(srv.URL+"/portal/launch", url.Values{
+			"session_id": {"s-on"},
+			"headless":   {" ON "},
+		})
+		if err != nil {
+			t.Fatalf("launch ON: %v", err)
+		}
+		_ = resp.Body.Close()
+		args = readFakeArgv(t, argvFile)
+		if !slices.Contains(args, "--headless=new") {
+			t.Errorf("expected --headless=new for headless=' ON ', got %v", args)
+		}
+		bm.Terminate(context.Background(), "s-on")
+
+		// Invalid headless returns HTTP 400 with JSON error body.
+		resp, err = http.PostForm(srv.URL+"/portal/launch", url.Values{
+			"session_id": {"s-bad"},
+			"headless":   {"invalid"},
+		})
+		if err != nil {
+			t.Fatalf("launch invalid: %v", err)
+		}
+		defer func() { _ = resp.Body.Close() }()
+		if resp.StatusCode != http.StatusBadRequest {
+			t.Fatalf("invalid headless status = %d, want 400", resp.StatusCode)
+		}
+		var errBody map[string]string
+		if err := json.NewDecoder(resp.Body).Decode(&errBody); err != nil || errBody["error"] == "" {
+			t.Errorf("expected JSON error body, got %v (err=%v)", errBody, err)
+		}
+	})
+
+	t.Run("ConnectBrowser defaults, overrides and invalid bool", func(t *testing.T) {
+		bm, srv := newServer(t, false, "http://default.example:8080")
+		defer bm.ShutdownAll(context.Background())
+		wsBase := "ws" + strings.TrimPrefix(srv.URL, "http")
+
+		// Omitted query params inherit headful default and default proxy.
+		conn, _, err := websocket.DefaultDialer.Dial(wsBase+"/v1/browsers/cb-default:connect", nil)
+		if err != nil {
+			t.Fatalf("dial cb-default: %v", err)
+		}
+		_ = conn.Close()
+		args := readFakeArgv(t, argvFile)
+		if slices.Contains(args, "--headless=new") {
+			t.Errorf("expected headful default in %v", args)
+		}
+		if !slices.Contains(args, "--proxy-server=http://default.example:8080") {
+			t.Errorf("expected default proxy in %v", args)
+		}
+		time.Sleep(50 * time.Millisecond)
+
+		// Explicit overrides take precedence.
+		conn, _, err = websocket.DefaultDialer.Dial(wsBase+"/v1/browsers/cb-override:connect?headless=true&proxy_server=http://override.example:8080", nil)
+		if err != nil {
+			t.Fatalf("dial cb-override: %v", err)
+		}
+		_ = conn.Close()
+		args = readFakeArgv(t, argvFile)
+		if !slices.Contains(args, "--headless=new") {
+			t.Errorf("expected --headless=new override in %v", args)
+		}
+		if !slices.Contains(args, "--proxy-server=http://override.example:8080") {
+			t.Errorf("expected override proxy in %v", args)
+		}
+
+		// Invalid headless returns HTTP 400 with JSON error body.
+		resp, err := http.Get(srv.URL + "/v1/browsers/cb-bad:connect?headless=maybe")
+		if err != nil {
+			t.Fatalf("GET cb-bad: %v", err)
+		}
+		defer func() { _ = resp.Body.Close() }()
+		if resp.StatusCode != http.StatusBadRequest {
+			t.Fatalf("invalid headless status = %d, want 400", resp.StatusCode)
+		}
+		var errBody map[string]string
+		if err := json.NewDecoder(resp.Body).Decode(&errBody); err != nil || errBody["error"] == "" {
+			t.Errorf("expected JSON error body, got %v (err=%v)", errBody, err)
+		}
+	})
+
+	t.Run("ConnectVNC stays headful and honors default proxy and override", func(t *testing.T) {
+		bm, srv := newServer(t, true, "http://default.example:8080")
+		defer bm.ShutdownAll(context.Background())
+		wsBase := "ws" + strings.TrimPrefix(srv.URL, "http")
+
+		conn, _, err := websocket.DefaultDialer.Dial(wsBase+"/v1/browsers/vnc-default:vnc?headless=true", nil)
+		if err != nil {
+			t.Fatalf("dial vnc-default: %v", err)
+		}
+		_ = conn.Close()
+		args := readFakeArgv(t, argvFile)
+		if slices.Contains(args, "--headless=new") {
+			t.Errorf("expected ConnectVNC to stay headful, got %v", args)
+		}
+		if !slices.Contains(args, "--proxy-server=http://default.example:8080") {
+			t.Errorf("expected default proxy in %v", args)
+		}
+		time.Sleep(50 * time.Millisecond)
+
+		conn, _, err = websocket.DefaultDialer.Dial(wsBase+"/v1/browsers/vnc-override:vnc?proxy_server=http://override.example:8080", nil)
+		if err != nil {
+			t.Fatalf("dial vnc-override: %v", err)
+		}
+		_ = conn.Close()
+		args = readFakeArgv(t, argvFile)
+		if !slices.Contains(args, "--proxy-server=http://override.example:8080") {
+			t.Errorf("expected override proxy in %v", args)
+		}
+	})
 }

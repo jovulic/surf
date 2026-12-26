@@ -1,13 +1,38 @@
 package service
 
 import (
+	"crypto/subtle"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
 	slogctx "github.com/veqryn/slog-context"
 )
+
+func secretMatches(candidate, secret string) bool {
+	return subtle.ConstantTimeCompare([]byte(candidate), []byte(secret)) == 1
+}
+
+func redactQuery(rawQuery string) string {
+	if rawQuery == "" {
+		return ""
+	}
+	values, err := url.ParseQuery(rawQuery)
+	if err != nil {
+		return "[INVALID_QUERY]"
+	}
+	tokens, ok := values["token"]
+	if !ok {
+		return rawQuery
+	}
+	for i := range tokens {
+		tokens[i] = "REDACTED"
+	}
+	values["token"] = tokens
+	return values.Encode()
+}
 
 func AuthMiddleware(secret string) gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -29,7 +54,7 @@ func AuthMiddleware(secret string) gin.HandlerFunc {
 			}
 		}
 
-		if token != secret {
+		if !secretMatches(token, secret) {
 			if strings.Contains(c.GetHeader("Accept"), "text/html") && c.Request.Method == http.MethodGet {
 				c.Redirect(http.StatusFound, "/login")
 				c.Abort()
@@ -47,7 +72,7 @@ func SlogMiddleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		start := time.Now()
 		path := c.Request.URL.Path
-		query := c.Request.URL.RawQuery
+		query := redactQuery(c.Request.URL.RawQuery)
 
 		c.Next()
 

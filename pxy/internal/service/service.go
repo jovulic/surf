@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
@@ -22,31 +23,58 @@ var upgrader = websocket.Upgrader{
 }
 
 type Service struct {
-	browserMgr *browser.BrowserManager
-	portal     *portal.Portal
-	secret     string
+	browserMgr         *browser.BrowserManager
+	portal             *portal.Portal
+	secret             string
+	defaultHeadless    bool
+	defaultProxyServer string
 }
 
 // NewService initializes a new Service instance.
 func NewService(b *browser.BrowserManager, p *portal.Portal, conf config.Config) *Service {
 	return &Service{
-		browserMgr: b,
-		portal:     p,
-		secret:     conf.Service.Secret,
+		browserMgr:         b,
+		portal:             p,
+		secret:             conf.Service.Secret,
+		defaultHeadless:    conf.Service.Headless,
+		defaultProxyServer: conf.Service.ProxyServer,
 	}
+}
+
+func hasNonEmptyValue(values []string) bool {
+	for _, v := range values {
+		if strings.TrimSpace(v) != "" {
+			return true
+		}
+	}
+	return false
+}
+
+func parseOptionalBool(values []string, fallback bool) (bool, error) {
+	for i := len(values) - 1; i >= 0; i-- {
+		v := strings.TrimSpace(values[i])
+		if v == "" {
+			continue
+		}
+		if strings.EqualFold(v, "on") {
+			return true, nil
+		}
+		return strconv.ParseBool(v)
+	}
+	return fallback, nil
 }
 
 // ServeDashboard serves the main interactive Cockpit dashboard by querying
 // active sessions and durable profiles, then delegating rendering to the portal package.
 func (h *Service) ServeDashboard(c *gin.Context) {
 	active := h.browserMgr.ListActive()
-	durable := h.browserMgr.ListDurableProfiles()
+	durable := h.browserMgr.ListDurableProfiles(c.Request.Context())
 	h.portal.ServeDashboard(c, active, durable)
 }
 
 // ListProfiles returns all saved durable profiles on disk following lightweight Google AIP conventions.
 func (h *Service) ListProfiles(c *gin.Context) {
-	names := h.browserMgr.ListDurableProfiles()
+	names := h.browserMgr.ListDurableProfiles(c.Request.Context())
 	type ProfileResource struct {
 		Name string `json:"name"`
 		ID   string `json:"id"`
@@ -74,7 +102,7 @@ func (h *Service) ServeSessions(c *gin.Context) {
 // ServeLogin serves the sign-in page, redirecting to the cockpit if already authenticated.
 func (h *Service) ServeLogin(c *gin.Context) {
 	if h.secret != "" {
-		if cookie, err := c.Cookie("surf_token"); err == nil && cookie == h.secret {
+		if cookie, err := c.Cookie("surf_token"); err == nil && secretMatches(cookie, h.secret) {
 			c.Redirect(http.StatusSeeOther, "/")
 			return
 		}
@@ -85,7 +113,8 @@ func (h *Service) ServeLogin(c *gin.Context) {
 // HandleLogin authenticates form submissions and sets the session cookie.
 func (h *Service) HandleLogin(c *gin.Context) {
 	token := c.PostForm("token")
-	if h.secret == "" || token == h.secret {
+	if h.secret == "" || secretMatches(token, h.secret) {
+		c.SetSameSite(http.SameSiteLaxMode)
 		c.SetCookie("surf_token", token, 3600*24*7, "/", "", false, true)
 		c.Redirect(http.StatusSeeOther, "/")
 		return
@@ -95,6 +124,7 @@ func (h *Service) HandleLogin(c *gin.Context) {
 
 // HandleLogout clears the authentication session cookie and redirects to /login.
 func (h *Service) HandleLogout(c *gin.Context) {
+	c.SetSameSite(http.SameSiteLaxMode)
 	c.SetCookie("surf_token", "", -1, "/", "", false, true)
 	c.Redirect(http.StatusSeeOther, "/login")
 }
@@ -140,7 +170,16 @@ func (h *Service) HandleLaunch(c *gin.Context) {
 		}
 	}
 
-	headless := c.PostForm("headless") == "true" || c.PostForm("headless") == "on" || c.Query("headless") == "true"
+	headlessValues := c.PostFormArray("headless")
+	if !hasNonEmptyValue(headlessValues) {
+		headlessValues = c.QueryArray("headless")
+	}
+	headless, err := parseOptionalBool(headlessValues, h.defaultHeadless)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": fmt.Sprintf("invalid headless value: %v", err)})
+		return
+	}
+
 	cfg := browser.ProfileConfig{
 		ID:          sessionID,
 		ProfileID:   profileID,
@@ -151,11 +190,14 @@ func (h *Service) HandleLaunch(c *gin.Context) {
 	if cfg.ProxyServer == "" {
 		cfg.ProxyServer = c.Query("proxy_server")
 	}
+	if cfg.ProxyServer == "" {
+		cfg.ProxyServer = h.defaultProxyServer
+	}
 	if cfg.UserAgent == "" {
 		cfg.UserAgent = c.Query("user_agent")
 	}
 
-	_, err := h.browserMgr.Launch(ctx, cfg)
+	_, err = h.browserMgr.Launch(ctx, cfg)
 	if err != nil {
 		slogctx.Error(ctx, "failed to launch pinned browser session", slog.String("id", sessionID), slogctx.Err(err))
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
@@ -209,11 +251,19 @@ func (h *Service) ConnectBrowser(c *gin.Context) {
 	}
 
 	// Parse query configurations for dynamic on-demand initialization.
-	headless := c.Query("headless") != "false"
+	headless, err := parseOptionalBool(c.QueryArray("headless"), h.defaultHeadless)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": fmt.Sprintf("invalid headless value: %v", err)})
+		return
+	}
+	proxyServer := c.Query("proxy_server")
+	if proxyServer == "" {
+		proxyServer = h.defaultProxyServer
+	}
 	cfg := browser.ProfileConfig{
 		ID:          browserID,
 		ProfileID:   c.Query("profile_id"),
-		ProxyServer: c.Query("proxy_server"),
+		ProxyServer: proxyServer,
 		Headless:    headless,
 		UserAgent:   c.Query("user_agent"),
 	}
@@ -267,10 +317,14 @@ func (h *Service) ConnectVNC(c *gin.Context) {
 	}
 
 	// Force headful execution for interactive VNC viewing.
+	proxyServer := c.Query("proxy_server")
+	if proxyServer == "" {
+		proxyServer = h.defaultProxyServer
+	}
 	cfg := browser.ProfileConfig{
 		ID:          browserID,
 		ProfileID:   c.Query("profile_id"),
-		ProxyServer: c.Query("proxy_server"),
+		ProxyServer: proxyServer,
 		Headless:    false,
 		UserAgent:   c.Query("user_agent"),
 	}

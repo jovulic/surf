@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 
@@ -32,6 +33,9 @@ func NewApp(
 
 // Start starts any background capabilities of the application.
 func (a *App) Start(ctx context.Context) error {
+	if err := a.mgr.ValidateProfilesDir(); err != nil {
+		return fmt.Errorf("invalid profiles directory: %w", err)
+	}
 	slogctx.Info(ctx, "initializing lazy dynamic browser manager")
 	return nil
 }

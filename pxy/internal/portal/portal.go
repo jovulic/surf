@@ -33,7 +33,7 @@ func NewPortal(conf config.Config) *Portal {
 
 // ServeDashboard renders the interactive Cockpit dashboard using Templ.
 func (p *Portal) ServeDashboard(c *gin.Context, browsers []browser.ProfileConfig, durableProfiles []string) {
-	Render(c, http.StatusOK, templates.DashboardPage(browsers, durableProfiles))
+	Render(c, http.StatusOK, templates.DashboardPage(browsers, durableProfiles, p.conf.Service.Headless))
 }
 
 // ServeSessions renders the active session list fragment for HTMX polling.

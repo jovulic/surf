@@ -2,7 +2,7 @@ package templates
 
 import "github.com/jovulic/surf/pxy/internal/browser"
 
-templ DashboardPage(browsers []browser.ProfileConfig, durableProfiles []string) {
+templ DashboardPage(browsers []browser.ProfileConfig, durableProfiles []string, defaultHeadless bool) {
 	@Layout("Surf", true) {
 		<div class="cockpit-layout">
 			<!-- Sidebar: Controls & Active Sessions -->
@@ -77,7 +77,8 @@ templ DashboardPage(browsers []browser.ProfileConfig, durableProfiles []string) 
 							<div class="field-title">Execution Mode</div>
 							<div class="field-description">Run headless without rendering visual window surfaces.</div>
 							<div class="checkbox-row" style="margin-top: 6px;">
-								<input type="checkbox" id="headless" name="headless" value="true"/>
+								<input type="hidden" name="headless" value="false"/>
+								<input type="checkbox" id="headless" name="headless" value="true" checked?={ defaultHeadless }/>
 								<label for="headless">Headless mode</label>
 							</div>
 						</div>

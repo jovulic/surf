@@ -2,6 +2,7 @@ package browser
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net"
@@ -43,15 +44,50 @@ type BrowserInstance struct {
 // It handles on-demand lazy-loading and reference-counted cleanup of browser
 // processes associated with unique isolated profiles.
 type BrowserManager struct {
-	mu        sync.RWMutex
-	instances map[string]*BrowserInstance
+	mu          sync.RWMutex
+	instances   map[string]*BrowserInstance
+	profilesDir string
 }
 
 // NewBrowserManager creates a new instance of BrowserManager.
-func NewBrowserManager() *BrowserManager {
+// When profilesDir is empty, durable profiles default to $HOME/.config/surf/profiles.
+func NewBrowserManager(profilesDir string) *BrowserManager {
 	return &BrowserManager{
-		instances: make(map[string]*BrowserInstance),
+		instances:   make(map[string]*BrowserInstance),
+		profilesDir: strings.TrimSpace(profilesDir),
 	}
+}
+
+// ValidateProfilesDir verifies that an explicitly configured durable profiles directory
+// is absolute, is a directory (creating it if absent), and is writable.
+func (bm *BrowserManager) ValidateProfilesDir() error {
+	if bm.profilesDir == "" {
+		return nil
+	}
+	if !filepath.IsAbs(bm.profilesDir) {
+		return fmt.Errorf("profiles directory must be an absolute path: %q", bm.profilesDir)
+	}
+
+	info, err := os.Stat(bm.profilesDir)
+	if err != nil {
+		if !errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf("failed to stat profiles directory %q: %w", bm.profilesDir, err)
+		}
+		if err := os.MkdirAll(bm.profilesDir, 0o700); err != nil {
+			return fmt.Errorf("failed to create profiles directory %q: %w", bm.profilesDir, err)
+		}
+	} else if !info.IsDir() {
+		return fmt.Errorf("profiles directory path is not a directory: %q", bm.profilesDir)
+	}
+
+	probe, err := os.CreateTemp(bm.profilesDir, ".surf-write-test-*")
+	if err != nil {
+		return fmt.Errorf("profiles directory %q is not writable: %w", bm.profilesDir, err)
+	}
+	probeName := probe.Name()
+	_ = probe.Close()
+	_ = os.Remove(probeName)
+	return nil
 }
 
 // GetOrCreate retrieves an active browser instance or launches a new one if not running.
@@ -90,11 +126,11 @@ func (bm *BrowserManager) GetOrCreate(ctx context.Context, cfg ProfileConfig) (*
 	if isEphemeral {
 		profileDir = filepath.Join(os.TempDir(), "surf-ephemeral-"+cfg.ID)
 	} else {
-		home, err := os.UserHomeDir()
+		baseDir, err := bm.durableProfilesDir()
 		if err != nil {
-			home = os.TempDir()
+			return nil, err
 		}
-		profileDir = filepath.Join(home, ".config", "surf", "profiles", cfg.ProfileID)
+		profileDir = filepath.Join(baseDir, cfg.ProfileID)
 	}
 
 	if err := os.MkdirAll(profileDir, 0o700); err != nil {
@@ -241,14 +277,17 @@ func (bm *BrowserManager) ListActive() []ProfileConfig {
 }
 
 // ListDurableProfiles returns the names of all persistent profiles saved on disk.
-func (bm *BrowserManager) ListDurableProfiles() []string {
-	home, err := os.UserHomeDir()
+func (bm *BrowserManager) ListDurableProfiles(ctx context.Context) []string {
+	baseDir, err := bm.durableProfilesDir()
 	if err != nil {
-		home = os.TempDir()
+		slogctx.Warn(ctx, "failed to resolve durable profiles directory", slogctx.Err(err))
+		return []string{}
 	}
-	baseDir := filepath.Join(home, ".config", "surf", "profiles")
 	entries, err := os.ReadDir(baseDir)
 	if err != nil {
+		if !errors.Is(err, os.ErrNotExist) {
+			slogctx.Warn(ctx, "failed to read durable profiles directory", slog.String("dir", baseDir), slogctx.Err(err))
+		}
 		return []string{}
 	}
 
@@ -260,6 +299,20 @@ func (bm *BrowserManager) ListDurableProfiles() []string {
 	}
 	sort.Strings(profiles)
 	return profiles
+}
+
+func (bm *BrowserManager) durableProfilesDir() (string, error) {
+	if bm.profilesDir != "" {
+		return bm.profilesDir, nil
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", fmt.Errorf("failed to resolve home directory for durable profiles: %w", err)
+	}
+	if home == "" {
+		return "", errors.New("home directory is empty for durable profiles")
+	}
+	return filepath.Join(home, ".config", "surf", "profiles"), nil
 }
 
 func findFreePort() (int, error) {

@@ -58,6 +58,12 @@ let
       ensure_dir "${homeDir}/.config/surf/profiles"
       ensure_dir "${xdgDir}"
       chmod 700 "${xdgDir}"
+
+      if [ -n "''${SURF_PROFILES_DIR:-}" ]; then
+        case "$SURF_PROFILES_DIR" in
+          /*) ensure_dir "$SURF_PROFILES_DIR" ;;
+        esac
+      fi
     '';
   };
 in
