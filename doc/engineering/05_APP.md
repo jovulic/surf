@@ -1,0 +1,37 @@
+This file describes the embedded Cockpit web application. It covers what it is built with, how it is served, how it talks to the Gateway API and how it is structured. Whether the Cockpit remains in the first release is open in [D-0011](../decisions/0011-cockpit-and-vnc-scope.md).
+
+## At a glance
+
+The Cockpit is a lightweight, server-rendered web interface embedded directly inside the Gateway binary using Templ and HTMX ([D-0013](../decisions/0013-go-libraries-and-portal-stack.md)). It lets a Container Operator launch Pinned Sessions, pick durable Profiles such as `shopping`, watch Page View or Desktop View streams and copy CDP endpoints (J-05).
+
+## Serving
+
+Compiled Templ templates render HTML directly from Go handlers on port `8080` (C-01). Static scripts and stylesheets such as `cockpit.js`, `cockpit.css` and `htmx.min.js` are embedded via `go:embed` and served publicly under `/portal/static/`. No Node build step is required. The `noVNC` RFB client module is currently loaded from an external CDN and should be vendored locally if the Cockpit stays ([D-0011](../decisions/0011-cockpit-and-vnc-scope.md), [D-0013](../decisions/0013-go-libraries-and-portal-stack.md)).
+
+## Requests
+
+The Cockpit acts strictly as a convenience front end over the Gateway's routes. Authentication, Profile exclusivity and Session shutdown rules are enforced solely by the Gateway (C-04, C-09).
+
+- Session list updates poll `/portal/sessions` every three seconds using HTMX partial swaps.
+- Starting or stopping a Session submits form requests to `/portal/launch` and `/portal/terminate`, updating the active Session list in place.
+- Live inspection opens direct browser WebSockets to `/v1/browsers/{id}:connect` for Page View or `/v1/browsers/{id}:vnc` for Desktop View ([D-0005](../decisions/0005-dual-vnc-and-cdp-viewing.md)).
+
+## Structure
+
+The UI organizes into a small set of server-rendered pages and one split-pane dashboard.
+
+| Route | Purpose |
+| --- | --- |
+| `/login` | Dark-themed token sign-in page setting the `surf_token` session cookie |
+| `/logout` | Clears the `surf_token` cookie and redirects back to `/login` |
+| `/` | Cockpit with sidebar launch form, Profile picker, active Session list, viewport panel and CDP URL copy tray |
+| `/cdp` | Standalone fullscreen Page View viewer accepting `?id=` |
+| `/vnc` | Standalone fullscreen Desktop View viewer accepting `?id=` |
+
+## Decisions
+
+These decisions govern the embedded Cockpit and viewer stack.
+
+- [D-0005 Dual VNC and CDP viewing](../decisions/0005-dual-vnc-and-cdp-viewing.md)
+- [D-0011 Cockpit and VNC scope for the first release](../decisions/0011-cockpit-and-vnc-scope.md)
+- [D-0013 Go libraries and portal stack](../decisions/0013-go-libraries-and-portal-stack.md)
