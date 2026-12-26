@@ -3,11 +3,7 @@ test suite="all":
     #!/usr/bin/env bash
     set -euo pipefail
     case "{{suite}}" in
-        all)
-            go run . core
-            go run . proxy
-            ;;
-        core|proxy)
+        all|core|proxy)
             go run . {{suite}}
             ;;
         *)
