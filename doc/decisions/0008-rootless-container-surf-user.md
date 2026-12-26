@@ -20,7 +20,7 @@ Surf must run on rootless Linux container hosts without host root, `CAP_SYS_ADMI
 ## Options considered
 
 - Strict non-root UID starting from PID 1. Deselected because `s6-overlay` initialization and runtime directory setup become more fragile without container-namespace UID 0.
-- Mixed UID 0 and `nomad` services as currently coded. Deselected because it leaves `wayvnc` running privileged inside the container and contradicts the `surf` user naming.
+- Mixed UID 0 and `nomad` services (the previous implementation). Deselected because it leaves `wayvnc` running privileged inside the container and contradicts the `surf` user naming.
 
 ## Consequences
 

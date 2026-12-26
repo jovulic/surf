@@ -5,7 +5,7 @@
 
 ## Context
 
-Surf's container packaging currently pulls `x86_64` `s6-overlay` archives directly while the flake declares four host systems across Linux and Darwin. Supporting additional architectures adds maintenance overhead without serving the immediate release target (C-11, T-02).
+Surf's container packaging currently pulls `x86_64` `s6-overlay` archives directly while the flake previously declared four host systems across Linux and Darwin. Supporting additional architectures adds maintenance overhead without serving the immediate release target (C-11, T-02).
 
 ## Decision
 

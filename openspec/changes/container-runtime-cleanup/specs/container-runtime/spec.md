@@ -12,7 +12,7 @@ The Container SHALL define user and group `surf` (`1001:1001`, home `/home/surf`
 - **THEN** all supervised services reach ready state without permission errors
 
 ### Requirement: Failure-propagating supervision and ordered OS services
-The `s6-overlay` wrappers for oneshots and longruns SHALL propagate the wrapped command's exit status rather than masking failures behind logging pipes. Startup ordering SHALL run `dbus-init`, `user-init`, `proxy-init` and `timezone` before dependent application services (`dbus-session`, `cage`, `pipewire`, `capture`, `pxy`). Both D-Bus daemons SHALL run with `--nofork --nopidfile --config-file=...` and clear stale sockets before exec. The session bus MUST listen on `/run/user/surf/bus` (matching `DBUS_SESSION_BUS_ADDRESS`), and `cage` MUST expose `/run/user/surf/wayland-0`, per [/doc/engineering/11_CONTAINER.md#audio-bus-and-fonts](/doc/engineering/11_CONTAINER.md#audio-bus-and-fonts) (`C-02`).
+The `s6-overlay` wrappers for oneshots and longruns SHALL propagate the wrapped command's exit status rather than masking failures behind logging pipes. Startup ordering SHALL run `dbus-init`, `user-init`, `proxy-init` and `timezone` before dependent application services (`dbus-session`, `cage`, `pipewire`, `capture`, `pxy`). Dependent services SHALL wait up to 10 seconds for their required sockets and exit non-zero on timeout. Both D-Bus daemons SHALL run with `--nofork --nopidfile --config-file=...` and clear stale sockets before exec. The session bus MUST listen on `/run/user/surf/bus` (matching `DBUS_SESSION_BUS_ADDRESS`), and `cage` MUST expose `/run/user/surf/wayland-0`, per [/doc/engineering/11_CONTAINER.md#audio-bus-and-fonts](/doc/engineering/11_CONTAINER.md#audio-bus-and-fonts) (`C-02`).
 
 #### Scenario: Wrapped oneshot or service failures preserve non-zero exit codes
 - **WHEN** a command executed through the `s6` log-prefixing wrapper exits with a non-zero code (for example `9`)
@@ -35,7 +35,7 @@ The Container image SHALL expose only `8080/tcp` and MUST NOT expose `9222/tcp` 
 
 #### Scenario: Container passes healthcheck with INFO default logs
 - **WHEN** the Container runs with default environment variables
-- **THEN** `GET http://localhost:8080/health` returns HTTP `200`, `wlrctl` and `gst-launch-1.0` are absent, and Gateway logs default to `INFO` with no `desktop` config stanza
+- **THEN** `GET http://localhost:8080/health` returns HTTP `200`, `wlrctl` and `gst-launch-1.0` are absent, Gateway logs default to `INFO`, and the baked `pxy-config.json` contains no `desktop` stanza
 
 ### Requirement: Runtime timezone and proxy environment propagation
 The Container SHALL apply `TZ` and `PROXY_URL` before application services start, per [/doc/engineering/11_CONTAINER.md#environment-and-proxy](/doc/engineering/11_CONTAINER.md#environment-and-proxy) (`C-08`). When `TZ` matches an installed zoneinfo file, `/etc/localtime` SHALL link to it. When `PROXY_URL` is non-empty, `proxy-init` SHALL atomically write `HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY`, `http_proxy`, `https_proxy` and `all_proxy` into `/run/s6/container_environment`.

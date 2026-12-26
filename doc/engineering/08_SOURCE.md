@@ -49,7 +49,7 @@ Follow these rules across Go and Nix changes.
 - Guard `BrowserManager` state transitions with locks and atomic counters so concurrent HTTP and WebSocket connections never leak processes or double-close channels (EP-02).
 - Pass `ctx` into all `log/slog` calls via `slogctx` so contextual request metadata persists across goroutines.
 - Keep comments sparse and explain why rather than what, formatted as complete sentences ending with a period.
-- Put one-time container prep in `img/modules/s6/oneshot.nix` callers and persistent daemons in `img/modules/s6/service.nix` callers running as `surf:surf` (C-02).
+- Put one-time container prep in `img/modules/s6/oneshot.nix` callers and persistent application daemons in `img/modules/s6/service.nix` callers running as `surf:surf`, with only the D-Bus system bus remaining container UID 0 (C-02).
 
 ## Commits
 

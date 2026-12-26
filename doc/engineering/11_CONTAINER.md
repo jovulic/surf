@@ -8,9 +8,10 @@ The Container runs authentic Linux desktop services beneath the Gateway so stock
 flowchart LR
   Init["s6 init oneshots"] --> DBus["dbus"]
   Init --> TZ["timezone and proxy"]
+  TZ --> DBus
   DBus --> Cage["cage (Wayland)"]
   TZ --> Cage
-  Cage --> PipeWire["pipewire and wireplumber"]
+  Cage --> PipeWire["pipewire, wireplumber and pipewire-pulse"]
   Cage --> Capture["capture (wayvnc :5900)"]
   Cage --> Pxy["pxy (Gateway :8080)"]
 ```
