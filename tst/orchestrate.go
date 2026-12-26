@@ -152,6 +152,11 @@ func startContainer(ctx context.Context, imageTag string, opts containerOptions)
 			}
 		}
 
+		if ctx.Err() != nil {
+			logs := readContainerLogs(containerName)
+			cleanupFunc()
+			return nil, fmt.Errorf("interrupted while waiting for gateway: %w\nContainer logs:\n%s", ctx.Err(), logs)
+		}
 		if !isContainerRunning(ctx, containerName) {
 			logs := readContainerLogs(containerName)
 			cleanupFunc()

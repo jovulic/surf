@@ -22,4 +22,4 @@ Each has a Status, Area, Context, Decision, Why and Consequences. Code to change
 | [D-0014](0014-browser-level-cdp-endpoint.md) | Browser-level CDP endpoint | API, SESSIONS | DECIDED | Tunnel `:connect` to `/json/version` and intercept `Browser.close` for safe sharing |
 | [D-0015](0015-session-lifecycle-and-storage.md) | Session lifecycle and storage | STORAGE, SESSIONS | DECIDED | Manage lazy ref-counted Sessions with pinning, ephemeral scratch and exclusive Profiles |
 | [D-0016](0016-repository-tooling-and-commits.md) | Repository tooling and commits | SOURCE, DELIVERY | DECIDED | Use Nix dev shell, direnv, `just`, OpenSpec and three-letter Conventional Commits |
-| [D-0017](0017-podman-container-integration-tests.md) | Podman container integration tests | SOURCE, DELIVERY | DECIDED | Run end-to-end Container verification against Podman from the `tst/` Go harness |
+| [D-0017](0017-podman-container-integration-tests.md) | Podman container integration tests | SOURCE, DELIVERY | DECIDED | Run Podman CIT from `tst/` and lightweight `just check` verification in GitHub Actions |

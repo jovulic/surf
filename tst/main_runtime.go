@@ -11,7 +11,8 @@ import (
 )
 
 type imageHealthcheck struct {
-	Test []string `json:"Test"`
+	Test     []string `json:"Test"`
+	Interval int64    `json:"Interval"`
 }
 
 type imageConfig struct {
@@ -68,6 +69,9 @@ func testImageInspect(ctx context.Context, imageTag string) error {
 	if hc == nil || !strings.Contains(strings.Join(hc.Test, " "), "http://localhost:8080/health") {
 		return fmt.Errorf("expected Healthcheck polling http://localhost:8080/health, got %+v", hc)
 	}
+	if hc.Interval != int64(10*time.Second) {
+		return fmt.Errorf("expected Healthcheck interval 10s (%d), got %d", int64(10*time.Second), hc.Interval)
+	}
 
 	fmt.Println("OK")
 	return nil
@@ -102,6 +106,13 @@ printf '%s' 'cit-rel-profiles' > /run/s6/container_environment/SURF_PROFILES_DIR
 /etc/s6-overlay/s6-rc.d/user-init/up
 if [ -e /tmp/cit-rel-profiles ]; then
   echo "relative SURF_PROFILES_DIR should not have been created" >&2
+  exit 1
+fi
+
+printf '%s' ' /tmp/cit-leading-space' > /run/s6/container_environment/SURF_PROFILES_DIR
+/etc/s6-overlay/s6-rc.d/user-init/up
+if [ -e '/tmp/cit-leading-space' ] || [ -e ' /tmp/cit-leading-space' ]; then
+  echo "leading-space SURF_PROFILES_DIR should not have been created" >&2
   exit 1
 fi`
 
@@ -373,6 +384,16 @@ func testBakedPxyConfig(ctx context.Context, name, configPath string) error {
 	if level, _ := logSection["level"].(string); level != "INFO" {
 		return fmt.Errorf("expected baked config log.level == INFO, got %q", level)
 	}
+	if format, _ := logSection["format"].(string); format != "TEXT" {
+		return fmt.Errorf("expected baked config log.format == TEXT, got %q", format)
+	}
+	serviceSection, ok := cfg["service"].(map[string]any)
+	if !ok {
+		return fmt.Errorf("expected baked config %s to contain 'service' object, got %s", configPath, out)
+	}
+	if bindAddr, _ := serviceSection["bindAddress"].(string); bindAddr != ":8080" {
+		return fmt.Errorf("expected baked config service.bindAddress == :8080, got %q", bindAddr)
+	}
 
 	fmt.Println("OK")
 	return nil
@@ -387,6 +408,8 @@ func testRuntimeLogs(ctx context.Context, name string) error {
 	logs := string(out)
 
 	sawInfo := false
+	sawTokenRedacted := false
+	sawSecretRedacted := false
 	for _, line := range strings.Split(logs, "\n") {
 		if !strings.Contains(line, "[pxy]") {
 			continue
@@ -397,12 +420,21 @@ func testRuntimeLogs(ctx context.Context, name string) error {
 		if strings.Contains(line, "level=DEBUG") {
 			return fmt.Errorf("unexpected DEBUG log line from pxy: %q", line)
 		}
+		if strings.Contains(line, "token=REDACTED") {
+			sawTokenRedacted = true
+		}
+		if strings.Contains(line, "secret=[REDACTED]") {
+			sawSecretRedacted = true
+		}
 	}
 	if !sawInfo {
 		return fmt.Errorf("expected at least one [pxy] level=INFO log line in container logs")
 	}
-	if !strings.Contains(logs, "token=REDACTED") {
-		return fmt.Errorf("expected container logs to contain 'token=REDACTED' after authenticated requests")
+	if !sawTokenRedacted {
+		return fmt.Errorf("expected [pxy] container logs to contain 'token=REDACTED' after authenticated requests")
+	}
+	if !sawSecretRedacted {
+		return fmt.Errorf("expected [pxy] container logs to contain 'secret=[REDACTED]' from startup config log")
 	}
 	if strings.Contains(logs, secret) {
 		return fmt.Errorf("container logs leaked verbatim secret")

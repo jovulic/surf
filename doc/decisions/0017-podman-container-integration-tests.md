@@ -9,8 +9,8 @@ Unit tests in `pxy/` verify proxy logic and local Chromium launches, but they ca
 
 ## Decision
 
-- Verify built container images end to end using the Go integration harness in `tst/`, which builds and loads the Nix image derivation once across `core` and `proxy` suites in Podman and verifies OCI metadata, `user-init` `SURF_PROFILES_DIR` handling, timezone, non-root UID `1001` supervision, sockets, `execline` exit propagation, absent unused tools, baked defaults, `INFO`-only redacted logs, `SURF_SECRET` authentication, `/health`, CDP, VNC, headless `noVNC` rendering and both container-wide `PROXY_URL` and per-request `?proxy_server=` routing, as described in [SOURCE](../engineering/08_SOURCE.md) and [DELIVERY](../engineering/09_DELIVERY.md).
-- Run `.github/workflows/ci.yml` on pull requests and pushes to `main` invoking `nix develop -c just check` (per [D-0016](0016-repository-tooling-and-commits.md)), leaving `just test` and `just cit` as local checks for v1.
+- Verify built container images end to end using the Go and Podman integration harness in `tst/`, building and loading the Nix image once across `core` and `proxy` suites as described in [SOURCE](../engineering/08_SOURCE.md#testing).
+- Run `.github/workflows/ci.yml` on pull requests and pushes to `main` invoking `nix develop -c just check` (per [D-0016](0016-repository-tooling-and-commits.md)), leaving `just test` and `just cit` as local checks for v1, as described in [DELIVERY](../engineering/09_DELIVERY.md#checks).
 
 ## Why
 

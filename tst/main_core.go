@@ -225,6 +225,16 @@ func (c *cdpSmokeClient) recordEvent(msg cdpMessage) {
 			}
 			c.consoleErrors = append(c.consoleErrors, strings.Join(parts, " "))
 		}
+	case "Log.entryAdded":
+		var payload struct {
+			Entry struct {
+				Level string `json:"level"`
+				Text  string `json:"text"`
+			} `json:"entry"`
+		}
+		if json.Unmarshal(msg.Params, &payload) == nil && payload.Entry.Level == "error" {
+			c.consoleErrors = append(c.consoleErrors, fmt.Sprintf("[log] %s", payload.Entry.Text))
+		}
 	}
 }
 
@@ -304,7 +314,7 @@ func testNoVNCSmoke(ctx context.Context) error {
 	}
 	sessionID := attachRes.SessionID
 
-	for _, domain := range []string{"Network.enable", "Runtime.enable", "Page.enable"} {
+	for _, domain := range []string{"Network.enable", "Runtime.enable", "Page.enable", "Log.enable"} {
 		if _, err := client.call(sessionID, domain, nil); err != nil {
 			return err
 		}
