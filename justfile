@@ -3,6 +3,10 @@ mod img "img/justfile"
 mod pxy "pxy/justfile"
 mod tst "tst/justfile"
 
+# List the available recipes.
+default:
+    @just --list
+
 # Run the full containerized browser operational environment on port 8080.
 run:
     just img run
@@ -27,17 +31,24 @@ test *args="":
 cit suite="all":
     just tst test {{suite}}
 
+# Run an Alloy model and write its receipt and solutions to .alloy/<name>/.
+model name:
+    alloy6 exec -f -o ".alloy/{{name}}" "doc/engineering/models/{{name}}.als"
+
 # Run linters and static checks across all modules.
 check:
+    nixfmt --check flake.nix
     just bws check
     just img check
     just pxy check
     just tst check
+    openspec validate --all --strict
 
 alias lint := check
 
 # Format all source files across the repository.
 format:
+    nixfmt flake.nix
     just bws format
     just img format
     just pxy format

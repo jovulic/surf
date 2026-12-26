@@ -37,6 +37,7 @@
       containerRegistry = "ghcr.io/jovulic";
     in
     {
+      formatter = eachSystem ({ pkgs, ... }: pkgs.nixfmt-tree);
       devShells = eachSystem (
         { pkgs, ... }:
         let
@@ -48,10 +49,16 @@
               pkgs.git
               pkgs.bash
               pkgs.just
+              pkgs.nixfmt
+              pkgs.go
+              pkgs.golangci-lint
+              pkgs.alloy6
+              pkgs.openspec
               pkgs.podman
               bws.chrome
               pkgs.gotools
               pkgs.wire
+              pkgs.templ
               pkgs.wf-recorder
               pkgs.cage
               pkgs.wlrctl
@@ -66,6 +73,7 @@
               pkgs.gst_all_1.gst-libav
               pkgs.cage
             ];
+            OPENSPEC_TELEMETRY = "0";
             shellHook = ''
               timezone=$(readlink -f /etc/localtime | sed 's/\/.*zoneinfo\///')
               export TZ="$timezone"
