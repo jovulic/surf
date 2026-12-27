@@ -134,7 +134,7 @@
         {
           default = createApp ''
             "$(nix build .#img-chrome --print-out-paths)" | podman load
-            exec podman run -e TZ="$TZ" -p 8080:8080 --rm -it "${chrome.local}"
+            exec podman run -e TZ="$TZ" -p 8080:8080 --rm "${chrome.local}"
           '';
           shell = createApp ''
             "$(nix build .#img-chrome --print-out-paths)" | podman load

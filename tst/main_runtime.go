@@ -443,3 +443,48 @@ func testRuntimeLogs(ctx context.Context, name string) error {
 	fmt.Println("OK")
 	return nil
 }
+
+func testGracefulSIGINTShutdown(ctx context.Context, name string) error {
+	fmt.Print("Testing graceful SIGINT shutdown (<= 5s)... ")
+	start := time.Now()
+	if out, err := exec.CommandContext(ctx, "podman", "kill", "--signal", "INT", name).CombinedOutput(); err != nil {
+		return fmt.Errorf("podman kill --signal INT %s failed: %w (output: %s)", name, err, string(out))
+	}
+
+	waitCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	if out, err := exec.CommandContext(waitCtx, "podman", "wait", name).CombinedOutput(); err != nil {
+		return fmt.Errorf("container %s did not exit cleanly within 5s after SIGINT: %w (output: %s)", name, err, string(out))
+	}
+
+	logs := readContainerLogs(name)
+	if !strings.Contains(logs, "service cage successfully stopped") {
+		return fmt.Errorf("expected 'service cage successfully stopped' after SIGINT; logs:\n%s", logs)
+	}
+
+	fmt.Printf("OK (%.2fs)\n", time.Since(start).Seconds())
+	return nil
+}
+
+func testGracefulSIGTERMShutdown(ctx context.Context, name string) error {
+	fmt.Print("Testing graceful SIGTERM shutdown (<= 5s, no SIGKILL)... ")
+	start := time.Now()
+	out, err := exec.CommandContext(ctx, "podman", "stop", "-t", "5", name).CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("podman stop -t 5 %s failed: %w (output: %s)", name, err, string(out))
+	}
+	if strings.Contains(string(out), "SIGKILL") {
+		return fmt.Errorf("podman stop -t 5 fell back to SIGKILL: %s", string(out))
+	}
+	if isContainerRunning(ctx, name) {
+		return fmt.Errorf("container %s is still running after podman stop -t 5", name)
+	}
+
+	logs := readContainerLogs(name)
+	if !strings.Contains(logs, "service cage successfully stopped") {
+		return fmt.Errorf("expected 'service cage successfully stopped' after SIGTERM; logs:\n%s", logs)
+	}
+
+	fmt.Printf("OK (%.2fs)\n", time.Since(start).Seconds())
+	return nil
+}

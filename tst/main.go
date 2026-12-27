@@ -108,7 +108,10 @@ func runOrchestratedCore(ctx context.Context, imageTag string) error {
 	if err := runCoreTests(ctx); err != nil {
 		return err
 	}
-	return testRuntimeLogs(ctx, containerName)
+	if err := testRuntimeLogs(ctx, containerName); err != nil {
+		return err
+	}
+	return testGracefulSIGINTShutdown(ctx, containerName)
 }
 
 func runOrchestratedProxy(ctx context.Context, imageTag string) error {
@@ -124,5 +127,8 @@ func runOrchestratedProxy(ctx context.Context, imageTag string) error {
 	if err := testProxyEnvFiles(ctx, containerName, defaultProxyURL); err != nil {
 		return err
 	}
-	return runProxyTests(ctx)
+	if err := runProxyTests(ctx); err != nil {
+		return err
+	}
+	return testGracefulSIGTERMShutdown(ctx, containerName)
 }

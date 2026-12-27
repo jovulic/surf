@@ -15,7 +15,7 @@ Start with the [documentation index](doc/README.md), [product overview](doc/prod
 Run the container with Podman on port `8080`:
 
 ```bash
-podman run --rm -it \
+podman run --rm \
   -e TZ="Etc/UTC" \
   -p 8080:8080 \
   ghcr.io/jovulic/surf:0.1.0

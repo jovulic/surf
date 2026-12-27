@@ -33,7 +33,29 @@ let
       # Unset WAYLAND_DISPLAY and DISPLAY so cage does not try to run nested.
       unset WAYLAND_DISPLAY
       unset DISPLAY
-      exec s6-setuidgid ${user.user.name} cage -d -m last -- sleep infinity
+      # Forward termination signals to the process group so cage's dummy child exits too.
+      exec s6-setuidgid ${user.user.name} ${pkgs.bash}/bin/bash -c '
+        cage -d -m last -- sleep infinity &
+        cage_pid=$!
+        stopping=0
+        on_term() {
+          stopping=1
+          trap "" TERM INT
+          kill -TERM 0 2>/dev/null || true
+        }
+        trap on_term TERM INT
+        status=0
+        wait "$cage_pid" || status=$?
+        if [ "$stopping" -eq 1 ]; then
+          wait "$cage_pid" 2>/dev/null || true
+          wait 2>/dev/null || true
+          exit 0
+        fi
+        trap "" TERM INT
+        kill -TERM 0 2>/dev/null || true
+        wait 2>/dev/null || true
+        exit "$status"
+      '
     '';
     dependencies = [
       user.init.name

@@ -1,9 +1,9 @@
 ## 1. Fix cage shutdown signal forwarding, foreground podman flags and CIT shutdown checks
 
-- [ ] 1.1 Update `img/modules/cage.nix` with the `surf` `bash` process-group `TERM`/`INT` forwarding wrapper.
-- [ ] 1.2 Drop `-it` from `flake.nix` (`apps.default`) and `README.md` Usage example (keeping `-it` in `apps.shell`).
-- [ ] 1.3 Add `testGracefulSIGINTShutdown` (in `runOrchestratedCore` after `testRuntimeLogs`) and `testGracefulSIGTERMShutdown` (in `runOrchestratedProxy` after `runProxyTests`) in `tst/main_runtime.go` and `tst/main.go`, each verifying Container exit within 5 seconds, `service cage successfully stopped` in logs, and no `SIGKILL` fallback.
-- [ ] 1.4 Stage changes and run `nix develop -c just format`, `nix develop -c just check`, `nix develop -c just cit`, and a live foreground `SIGINT` test of `just run` (via `setsid`).
+- [x] 1.1 Update `img/modules/cage.nix` with the `surf` `bash` process-group `TERM`/`INT` forwarding wrapper.
+- [x] 1.2 Drop `-it` from `flake.nix` (`apps.default`) and `README.md` Usage example (keeping `-it` in `apps.shell`).
+- [x] 1.3 Add `testGracefulSIGINTShutdown` (in `runOrchestratedCore` after `testRuntimeLogs`) and `testGracefulSIGTERMShutdown` (in `runOrchestratedProxy` after `runProxyTests`) in `tst/main_runtime.go` and `tst/main.go`, each verifying Container exit within 5 seconds, `service cage successfully stopped` in logs, and no `SIGKILL` fallback.
+- [x] 1.4 Stage changes and run `nix develop -c just format`, `nix develop -c just check`, `nix develop -c just cit`, and a live foreground `SIGINT` test of `just run` (via `setsid`).
 
 ## 2. Update container and testing documentation
 
