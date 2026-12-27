@@ -1,0 +1,31 @@
+# Build the container streamable image.
+build:
+    nix run ..#build
+
+# Run the container environment locally on port 8080.
+run:
+    nix run ..
+
+# Launch an interactive debugging shell inside the container.
+shell:
+    nix run ..#shell
+
+# Push the container image to the remote registry.
+push:
+    nix run ..#push
+
+# Check Nix syntax and formatting.
+check:
+    nixfmt --check default.nix modules/*.nix modules/s6/*.nix
+
+alias lint := check
+
+# Format Nix expressions.
+format:
+    nixfmt default.nix modules/*.nix modules/s6/*.nix
+
+alias fmt := format
+
+# Clean container build artifacts.
+clean:
+    rm -rf result

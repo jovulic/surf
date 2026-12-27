@@ -4,74 +4,44 @@
 
 _A containerized browser._
 
-## 📌 Description
+Surf packages stock `ungoogled-chromium`, real Linux OS services (Wayland via Cage, PipeWire, D-Bus and system fonts supervised by `s6-overlay`) and a single-port Go gateway into one `x86_64-linux` OCI container image.
 
-Surf provides a containerized, remotely accessible browser environment managed by a custom Go-based Proxy and providing access via CDP and WebRTC for browser-based access. It is designed to act and appear innocuous and consistent on a per container basis.
+## Documentation
 
-The repository is structured into three primary components:
+Start with the [documentation index](doc/README.md), [product overview](doc/product/01_PRODUCT.md) and [engineering overview](doc/engineering/01_OVERVIEW.md). See [CONTRIBUTING](CONTRIBUTING.md) before making changes.
 
-- **`bws/`**: The patched browser. Contains Nix overlays and C++ patches for Chrome to handle cryptographic and hardware spoofing (WebGL noise, automation flag removal, API overrides).
-- **`pxy/`**: The Proxy layer. A Go-based service that manages incoming Chrome DevTools Protocol (CDP) connections, handling orchestration, and session isolation.
-- **`img/`**: The container environment. Contains Nix modules configuring the foundation (compositor, fonts, media codecs, network namespacing, system typography).
+## Usage
 
-It runs the browser inside a [Cage](https://github.com/cage-kiosk/cage) Wayland compositor, exposing:
-
-- **Proxy (Port 8080):** A slim Proxy layer that manages isolated browser contexts, WebSocket proxying, WebRTC streaming, and Prometheus telemetry.
-- **Direct access (Port 9222):** Direct access to the underlying remote debugging port.
-
-The container uses [s6-overlay](https://github.com/just-containers/s6-overlay) for process supervision and is built with [Nix](https://nixos.org/).
-
-## 🚀 Usage
-
-To run the containerized Chrome environment using `podman`, pull and start the image:
+Run the container with Podman on port `8080`:
 
 ```bash
 podman run --rm -it \
+  -e TZ="Etc/UTC" \
   -p 8080:8080 \
-  -p 9222:9222 \
-  ghcr.io/jovulic/surf:0.2.0
+  ghcr.io/jovulic/surf:0.1.0
 ```
 
-### Endpoints
+Set `PROXY_URL` to route outbound browser traffic through an upstream HTTP or SOCKS proxy, and mount a writable host directory at `~/.config/surf/profiles` (for the `surf` user) to persist durable profiles across restarts.
 
-- **`GET /health`**: Kubernetes Liveness/Readiness probe.
-- **`GET /metrics`**: Prometheus metrics, including `surf_active_sessions`.
-- **`GET /ws`**: WebSocket endpoint for proxied CDP/BiDi traffic. Each connection automatically provisions a new, isolated browser target.
-- **`POST /webrtc/offer`**: WebRTC SDP offer exchange for remote graphical access.
+Key gateway endpoints on port `8080`:
 
-### Environment Configuration
+- `GET /health` — liveness and readiness probe.
+- `GET /metrics` — Prometheus metrics including `surf_active_sessions`.
+- `POST /v1/browsers`, `GET /v1/browsers`, `GET /v1/browsers/{id}` and `DELETE /v1/browsers/{id}` — create, list, inspect or stop sessions.
+- `GET /v1/profiles` and `DELETE /v1/profiles/{id}` — list or delete durable profiles on disk.
+- `GET /v1/browsers/{id}:connect` — WebSocket tunnel for browser-level CDP access.
+- `GET /v1/browsers/{id}:vnc` — WebSocket tunnel to the container-level `wayvnc` desktop stream.
 
-The container emulates a standard consumer environment globally. Language, Proxy, and Timezone should be configured on the container level:
+## Local development
 
-```bash
-podman run --rm -it \
-  -e TZ="America/New_York" \
-  -p 8080:8080 \
-  -p 9222:9222 \
-  ghcr.io/jovulic/surf:0.2.0
-```
+Working with this repository requires [Nix](https://nixos.org/). Load the dev shell automatically with `direnv allow`, or enter it manually with `nix develop`.
 
-## 🛠️ Build
+Common `just` recipes:
 
-Working with this repository requires [Nix](https://nixos.org/), which handles dependency management and reproducible builds.
-
-### Environment
-
-A development shell is provided to encapsulate all required dependencies. You can enter it using [nix-direnv](https://github.com/nix-community/nix-direnv) for automatic activation, or manually with:
-
-```bash
-nix develop
-```
-
-### Run
-
-To build and run the container locally, use the following command:
-
-```bash
-nix run
-```
-
-This will build the container image and start it, exposing ports:
-
-- 8080 for the Proxy and WebRTC
-- 9222 for DevTools
+- `just run` — build and run the full container image on port `8080`.
+- `just pxy dev` — run the Go gateway locally against `pxy/config.json`.
+- `just test` — run unit tests in `pxy/`.
+- `just cit` — run Podman container integration tests in `tst/`.
+- `just model sessions` — run the Alloy lifecycle model.
+- `just check` — run formatting checks, linters and OpenSpec validation.
+- `just format` — format Nix and Go source files.

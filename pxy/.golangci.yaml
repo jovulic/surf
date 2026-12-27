@@ -1,0 +1,35 @@
+version: "2"
+
+linters:
+  default: fast
+  enable:
+    - staticcheck
+    - exhaustive
+    - govet
+    - gocritic
+    - revive
+  disable:
+    - gomodguard
+    - depguard
+    - wsl
+    - nlreturn
+    - godox
+    - lll
+    - mnd
+    - cyclop
+    - gocognit
+    - funlen
+    - prealloc
+    - nestif
+    - dupl
+    - gocyclo
+    - maintidx
+    - testpackage
+  settings:
+    gocritic:
+      disabled-checks:
+        - singleCaseSwitch
+    revive:
+      rules:
+        - name: package-comments
+          severity: warning

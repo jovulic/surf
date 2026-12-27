@@ -1,0 +1,180 @@
+package templates
+
+import "github.com/jovulic/surf/pxy/internal/browser"
+
+templ DashboardPage(browsers []browser.ProfileConfig, durableProfiles []string, defaultHeadless bool) {
+	@Layout("Surf", true) {
+		<div class="cockpit-layout">
+			<!-- Sidebar: Controls & Active Sessions -->
+			<aside class="sidebar">
+				<!-- Launch Card -->
+				<div class="card">
+					<h2 class="card-title">
+						<span>New Session</span>
+					</h2>
+					<form
+						id="launch-form"
+						hx-post="/portal/launch"
+						hx-target="#sessions-container"
+						hx-swap="innerHTML"
+						hx-on::after-request="cockpit.onLaunch(event)"
+					>
+						<div class="form-group">
+							<label for="sessionId" class="field-title">Session ID</label>
+							<div class="field-description">Unique runtime instance identifier. Generated automatically if omitted.</div>
+							<input
+								type="text"
+								id="sessionId"
+								name="session_id"
+								placeholder="session-1"
+								autofocus
+							/>
+						</div>
+						<div class="form-group">
+							<label for="profileSelect" class="field-title">Profile</label>
+							<div class="field-description">Durable disk storage for cookies and logins. Ephemeral by default.</div>
+							<select
+								id="profileSelect"
+								onchange="cockpit.onProfileSelectChange(this)"
+							>
+								<option value="">Ephemeral</option>
+								for _, p := range durableProfiles {
+									<option value={ p }>{ p }</option>
+								}
+								<option value="__new__">New profile...</option>
+							</select>
+							<input type="hidden" id="profileId" name="profile_id" value=""/>
+							<div id="new-profile-group" style="display: none; margin-top: 6px;">
+								<input
+									type="text"
+									id="newProfileInput"
+									placeholder="work"
+									oninput="cockpit.onNewProfileInput(this)"
+								/>
+							</div>
+						</div>
+						<div class="form-group">
+							<label for="proxyServer" class="field-title">Upstream Proxy</label>
+							<div class="field-description">Route browser traffic through an external HTTP or SOCKS5 proxy.</div>
+							<input
+								type="text"
+								id="proxyServer"
+								name="proxy_server"
+								placeholder="http://10.0.0.1:8080"
+							/>
+						</div>
+						<div class="form-group">
+							<label for="userAgent" class="field-title">User Agent</label>
+							<div class="field-description">Override the browser User-Agent header string.</div>
+							<input
+								type="text"
+								id="userAgent"
+								name="user_agent"
+								placeholder="Mozilla/5.0 (Windows NT 10.0; Win64; x64)"
+							/>
+						</div>
+						<div class="form-group">
+							<div class="field-title">Execution Mode</div>
+							<div class="field-description">Run headless without rendering visual window surfaces.</div>
+							<div class="checkbox-row" style="margin-top: 6px;">
+								<input type="hidden" name="headless" value="false"/>
+								<input type="checkbox" id="headless" name="headless" value="true" checked?={ defaultHeadless }/>
+								<label for="headless">Headless mode</label>
+							</div>
+						</div>
+						<button type="submit" class="btn-primary" style="margin-top: 4px;">
+							Start Session
+						</button>
+					</form>
+				</div>
+
+				<!-- Active Sessions Card -->
+				<div class="card" style="flex: 1; display: flex; flex-direction: column;">
+					<h2 class="card-title">
+						<span>Active Sessions</span>
+					</h2>
+					<div
+						id="sessions-container"
+						hx-get="/portal/sessions"
+						hx-trigger="every 3s"
+						hx-swap="innerHTML"
+						style="flex: 1;"
+					>
+						@SessionsList(browsers)
+					</div>
+				</div>
+			</aside>
+
+			<!-- Right Viewport Panel -->
+			<main class="viewport-panel">
+				<!-- Empty Splash State -->
+				<div id="empty-state" class="empty-state">
+					<div class="empty-state-title">No Session Selected</div>
+					<div class="empty-state-desc">
+						Select an active session from the left or start a new session.
+					</div>
+				</div>
+
+				<!-- Active Viewport -->
+				<div id="active-viewport" style="display: none; flex-direction: column; height: 100%; flex: 1;">
+					<!-- Toolbar -->
+					<div class="viewport-toolbar">
+						<div class="active-profile-info">
+							<span style="color: var(--text-muted); font-size: 12px; text-transform: uppercase;">Session:</span>
+							<span id="active-profile-label" class="active-profile-name"></span>
+						</div>
+						<div class="mode-tabs">
+							<button id="tab-cdp" class="tab-btn active" onclick="cockpit.switchMode('cdp')">
+								Page View
+							</button>
+							<button id="tab-vnc" class="tab-btn" onclick="cockpit.switchMode('vnc')">
+								Desktop View
+							</button>
+						</div>
+						<div class="viewport-actions">
+							<button class="btn-tool" onclick="cockpit.toggleFullscreen()">
+								Fullscreen
+							</button>
+							<button class="btn-tool" onclick="cockpit.detach()">
+								Disconnect
+							</button>
+						</div>
+					</div>
+
+					<!-- Page View Navigation Bar -->
+					<div id="cdp-nav-bar" class="cdp-nav-bar" style="display: flex;">
+						<button type="button" id="cdp-back" class="btn-nav" title="Back" disabled>←</button>
+						<button type="button" id="cdp-forward" class="btn-nav" title="Forward" disabled>→</button>
+						<button type="button" id="cdp-reload" class="btn-nav" title="Reload" disabled>↻</button>
+						<form id="cdp-url-form" class="cdp-url-form">
+							<input type="text" id="cdp-url-input" class="cdp-url-input" placeholder="https://example.com" autocomplete="off" spellcheck="false" disabled/>
+							<button type="submit" id="cdp-go" class="btn-nav btn-nav-go" disabled>Go</button>
+						</form>
+					</div>
+
+					<!-- Screen Display Container -->
+					<div id="screen-container" class="screen-container">
+						<div id="cdp-canvas-wrapper" style="display: flex;">
+							<img id="cdp-img" alt="Page View"/>
+						</div>
+						<div id="vnc-display" style="display: none;"></div>
+					</div>
+
+					<!-- Programmatic Access Tray -->
+					<div class="programmatic-tray">
+						<div class="tray-header">
+							<span class="tray-title">CDP Endpoint</span>
+							<span style="font-size: 11px; color: var(--text-muted);">
+								Connect remote automation clients directly to this instance
+							</span>
+						</div>
+						<div class="endpoint-bar">
+							<span id="endpoint-url-text" class="endpoint-url"></span>
+							<button class="btn-copy" onclick="cockpit.copyEndpoint()">Copy</button>
+						</div>
+					</div>
+				</div>
+			</main>
+		</div>
+	}
+}

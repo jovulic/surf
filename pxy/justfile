@@ -1,0 +1,39 @@
+# Build the proxy binary.
+build:
+    go build
+
+# Run JavaScript unit tests for the embedded portal CDP client.
+test-js:
+    node --test internal/portal/cdp_client_test.mjs internal/portal/portal_ui_test.mjs
+
+# Run unit tests across all internal packages.
+test *args="": test-js
+    go test {{args}} ./...
+
+# Run the proxy locally with development configuration.
+dev *args="":
+    go run -ldflags "-X 'main.Version=local'" . start --config ./config.json {{args}}
+
+alias run := dev
+
+# Regenerate Templ templates and Google Wire dependency injection code.
+generate:
+    if command -v templ >/dev/null; then templ generate; else go run github.com/a-h/templ/cmd/templ@v0.3.1001 generate; fi
+    wire ./...
+    go generate ./...
+
+# Run linters on Go source code.
+check:
+    golangci-lint run
+
+alias lint := check
+
+# Format Go source code.
+format:
+    go fmt ./...
+
+alias fmt := format
+
+# Clean built binaries and temporary files.
+clean:
+    rm -f pxy

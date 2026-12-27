@@ -1,0 +1,25 @@
+# Run integration tests (defaults to all suites: core and proxy).
+test suite="all":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    case "{{suite}}" in
+        all|core|proxy)
+            go run . {{suite}}
+            ;;
+        *)
+            echo "Unknown test suite: {{suite}}. Must be 'all', 'core', or 'proxy'." >&2
+            exit 1
+            ;;
+    esac
+
+# Run linters on integration test Go code.
+check:
+    golangci-lint run
+
+alias lint := check
+
+# Format Go source code.
+format:
+    go fmt ./...
+
+alias fmt := format
