@@ -38,7 +38,7 @@ Each Nix module under `img/modules/` and `bws/` contributes one isolated piece o
 
 ## Display and capture
 
-`cage` launches with `WLR_BACKENDS=headless` and `WLR_LIBINPUT_NO_DEVICES=1`, keeping a single kiosk Wayland compositor socket alive for browsers spawned by the Gateway ([D-0002](../decisions/0002-cage-wayland-compositor.md)). `wayvnc` waits for `wayland-0` and serves RFB on `127.0.0.1:5900` with cursor rendering enabled, giving Desktop View a container-wide stream of that compositor ([D-0005](../decisions/0005-dual-vnc-and-cdp-viewing.md), [D-0011](../decisions/0011-cockpit-and-vnc-scope.md)).
+`cage` launches with `WLR_BACKENDS=headless` and `WLR_LIBINPUT_NO_DEVICES=1`, keeping a single kiosk Wayland compositor socket alive for browsers spawned by the Gateway ([D-0002](../decisions/0002-cage-wayland-compositor.md)). It runs under a `surf` signal-forwarding wrapper so `SIGTERM` and `SIGINT` terminate both `cage` and its dummy child for clean `s6-overlay` shutdown. `wayvnc` waits for `wayland-0` and serves RFB on `127.0.0.1:5900` with cursor rendering enabled, giving Desktop View a container-wide stream of that compositor ([D-0005](../decisions/0005-dual-vnc-and-cdp-viewing.md), [D-0011](../decisions/0011-cockpit-and-vnc-scope.md)).
 
 ## Audio, bus and fonts
 

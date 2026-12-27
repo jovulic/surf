@@ -7,8 +7,8 @@
 
 ## 2. Update container and testing documentation
 
-- [ ] 2.1 Update `/doc/engineering/11_CONTAINER.md#display-and-capture` and `/doc/engineering/08_SOURCE.md#testing`.
-- [ ] 2.2 Run `nix develop -c just check` and verify doc style rules (zero semicolons, max 1 colon per sentence, valid links).
+- [x] 2.1 Update `/doc/engineering/11_CONTAINER.md#display-and-capture` and `/doc/engineering/08_SOURCE.md#testing`.
+- [x] 2.2 Run `nix develop -c just check` and verify doc style rules (zero semicolons, max 1 colon per sentence, valid links).
 
 ## 3. Before-archive review
 
