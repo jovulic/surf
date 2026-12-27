@@ -35,8 +35,6 @@ let
       unset DISPLAY
       # Forward termination signals to the process group so cage's dummy child exits too.
       exec s6-setuidgid ${user.user.name} ${pkgs.bash}/bin/bash -c '
-        cage -d -m last -- sleep infinity &
-        cage_pid=$!
         stopping=0
         on_term() {
           stopping=1
@@ -44,6 +42,14 @@ let
           kill -TERM 0 2>/dev/null || true
         }
         trap on_term TERM INT
+        cage -d -m last -- sleep infinity &
+        cage_pid=$!
+        if [ "$stopping" -eq 1 ]; then
+          kill -TERM 0 2>/dev/null || true
+          wait "$cage_pid" 2>/dev/null || true
+          wait 2>/dev/null || true
+          exit 0
+        fi
         status=0
         wait "$cage_pid" || status=$?
         if [ "$stopping" -eq 1 ]; then

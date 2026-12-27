@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -149,6 +150,9 @@ func testRuntimeContainer(ctx context.Context, name string) error {
 		return err
 	}
 	if err := testExeclinePipeline(ctx, name); err != nil {
+		return err
+	}
+	if err := testCageWrapper(ctx, name); err != nil {
 		return err
 	}
 	if err := testAbsentTools(ctx, name); err != nil {
@@ -444,6 +448,164 @@ func testRuntimeLogs(ctx context.Context, name string) error {
 	return nil
 }
 
+func runCageWrapperCase(ctx context.Context, name, mode, sig string, wantRC int) error {
+	if _, err := podmanExec(ctx, name, "rm", "-f", "/tmp/cit-cage-probe/child.pid", "/tmp/cit-cage-probe/wrapper.pid", "/tmp/cit-cage-probe/ready"); err != nil {
+		return fmt.Errorf("clear probe files (%s): %w", mode, err)
+	}
+
+	caseCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+
+	// Run in the foreground of podman exec (without setsid, which forks and exits 0 in BusyBox)
+	// so SIGINT stays unignored and the wrapper's exact exit code propagates.
+	cmd := exec.CommandContext(caseCtx, "podman", "exec", name, "sh", "-c",
+		`exec env PATH="/tmp/cit-cage-probe:$PATH" STUB_MODE="$1" "$(tail -n 1 /etc/s6-overlay/s6-rc.d/cage/run)"`,
+		"_", mode,
+	)
+	var cmdOut strings.Builder
+	cmd.Stdout = &cmdOut
+	cmd.Stderr = &cmdOut
+	if err := cmd.Start(); err != nil {
+		return fmt.Errorf("start wrapper case (%s/%s): %w", mode, sig, err)
+	}
+
+	done := make(chan error, 1)
+	go func() {
+		done <- cmd.Wait()
+	}()
+
+	var childPID, wrapperPID string
+	readyDeadline := time.Now().Add(3 * time.Second)
+	for {
+		out, err := podmanExec(caseCtx, name, "sh", "-c",
+			`[ -s /tmp/cit-cage-probe/ready ] && [ -s /tmp/cit-cage-probe/child.pid ] && [ -s /tmp/cit-cage-probe/wrapper.pid ] && printf '%s %s' "$(cat /tmp/cit-cage-probe/child.pid)" "$(cat /tmp/cit-cage-probe/wrapper.pid)"`,
+		)
+		if err == nil {
+			fields := strings.Fields(out)
+			if len(fields) == 2 {
+				childPID, wrapperPID = fields[0], fields[1]
+				break
+			}
+		}
+		if time.Now().After(readyDeadline) {
+			cancel()
+			<-done
+			return fmt.Errorf("timed out waiting for stub cage (%s/%s); output: %s", mode, sig, cmdOut.String())
+		}
+		select {
+		case <-caseCtx.Done():
+			<-done
+			return caseCtx.Err()
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
+
+	if sig != "" {
+		if out, err := podmanExec(caseCtx, name, "kill", "-"+sig, wrapperPID); err != nil {
+			cancel()
+			<-done
+			return fmt.Errorf("signal -%s wrapper pid %s failed: %w (output: %s)", sig, wrapperPID, err, out)
+		}
+	}
+
+	var waitErr error
+	select {
+	case waitErr = <-done:
+	case <-time.After(5 * time.Second):
+		cancel()
+		<-done
+		return fmt.Errorf("wrapper case (%s/%s) did not exit within 5s; output: %s", mode, sig, cmdOut.String())
+	}
+
+	gotRC := 0
+	if waitErr != nil {
+		var exitErr *exec.ExitError
+		if !errors.As(waitErr, &exitErr) {
+			return fmt.Errorf("wrapper case (%s/%s) wait failed: %w", mode, sig, waitErr)
+		}
+		gotRC = exitErr.ExitCode()
+	}
+	if gotRC != wantRC {
+		return fmt.Errorf("wrapper case (%s/%s) exited with %d, want %d; output: %s", mode, sig, gotRC, wantRC, cmdOut.String())
+	}
+
+	childDeadline := time.Now().Add(2 * time.Second)
+	for {
+		if _, err := podmanExec(ctx, name, "kill", "-0", childPID); err != nil {
+			return nil
+		}
+		if time.Now().After(childDeadline) {
+			_, _ = podmanExec(ctx, name, "kill", "-KILL", childPID)
+			return fmt.Errorf("wrapper case (%s/%s) left stub child pid %s alive", mode, sig, childPID)
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+}
+
+func testCageWrapper(ctx context.Context, name string) error {
+	fmt.Print("Testing cage wrapper exit propagation and signal cleanup... ")
+	setupScript := `set -eu
+probe_dir=/tmp/cit-cage-probe
+rm -rf "$probe_dir"
+mkdir -p "$probe_dir"
+chmod 777 "$probe_dir"
+cat > "$probe_dir/cage" <<'EOF'
+#!/bin/sh
+sleep 300 &
+child_pid=$!
+printf '%s' "$child_pid" > /tmp/cit-cage-probe/child.pid
+printf '%s' "$PPID" > /tmp/cit-cage-probe/wrapper.pid
+printf 'ready' > /tmp/cit-cage-probe/ready
+if [ "${STUB_MODE:-}" = "crash" ]; then
+  exit 42
+fi
+trap 'wait "$child_pid" 2>/dev/null || true; exit 0' TERM
+wait "$child_pid"
+EOF
+chmod 755 "$probe_dir/cage"`
+
+	if out, err := podmanExec(ctx, name, "sh", "-c", setupScript); err != nil {
+		return fmt.Errorf("setup cage wrapper probe failed: %w (output: %s)", err, strings.TrimSpace(out))
+	}
+	defer func() {
+		_, _ = podmanExec(context.Background(), name, "rm", "-rf", "/tmp/cit-cage-probe")
+	}()
+
+	if err := runCageWrapperCase(ctx, name, "crash", "", 42); err != nil {
+		return err
+	}
+	if err := runCageWrapperCase(ctx, name, "wait", "TERM", 0); err != nil {
+		return err
+	}
+	if err := runCageWrapperCase(ctx, name, "wait", "INT", 0); err != nil {
+		return err
+	}
+
+	fmt.Println("OK")
+	return nil
+}
+
+var shutdownServices = []string{
+	"pxy",
+	"pipewire-pulse",
+	"wireplumber",
+	"pipewire",
+	"capture",
+	"cage",
+	"dbus-session",
+	"dbus",
+}
+
+func assertAllServicesStopped(logs, sig string) error {
+	for _, svc := range shutdownServices {
+		marker := fmt.Sprintf("service %s successfully stopped", svc)
+		if !strings.Contains(logs, marker) {
+			return fmt.Errorf("expected %q after %s; logs:\n%s", marker, sig, logs)
+		}
+	}
+	return nil
+}
+
 func testGracefulSIGINTShutdown(ctx context.Context, name string) error {
 	fmt.Print("Testing graceful SIGINT shutdown (<= 5s)... ")
 	start := time.Now()
@@ -453,16 +615,24 @@ func testGracefulSIGINTShutdown(ctx context.Context, name string) error {
 
 	waitCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	if out, err := exec.CommandContext(waitCtx, "podman", "wait", name).CombinedOutput(); err != nil {
-		return fmt.Errorf("container %s did not exit cleanly within 5s after SIGINT: %w (output: %s)", name, err, string(out))
+	waitOut, err := exec.CommandContext(waitCtx, "podman", "wait", name).CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("container %s did not exit cleanly within 5s after SIGINT: %w (output: %s)", name, err, string(waitOut))
+	}
+	exitCode, err := strconv.Atoi(strings.TrimSpace(string(waitOut)))
+	if err != nil {
+		return fmt.Errorf("parse podman wait exit code %q after SIGINT: %w", string(waitOut), err)
+	}
+	if exitCode == 137 {
+		return fmt.Errorf("container %s exited with 137 (SIGKILL) after SIGINT", name)
 	}
 
 	logs := readContainerLogs(name)
-	if !strings.Contains(logs, "service cage successfully stopped") {
-		return fmt.Errorf("expected 'service cage successfully stopped' after SIGINT; logs:\n%s", logs)
+	if err := assertAllServicesStopped(logs, "SIGINT"); err != nil {
+		return err
 	}
 
-	fmt.Printf("OK (%.2fs)\n", time.Since(start).Seconds())
+	fmt.Printf("OK (%.2fs, rc=%d)\n", time.Since(start).Seconds(), exitCode)
 	return nil
 }
 
@@ -470,21 +640,37 @@ func testGracefulSIGTERMShutdown(ctx context.Context, name string) error {
 	fmt.Print("Testing graceful SIGTERM shutdown (<= 5s, no SIGKILL)... ")
 	start := time.Now()
 	out, err := exec.CommandContext(ctx, "podman", "stop", "-t", "5", name).CombinedOutput()
+	elapsed := time.Since(start)
 	if err != nil {
 		return fmt.Errorf("podman stop -t 5 %s failed: %w (output: %s)", name, err, string(out))
 	}
 	if strings.Contains(string(out), "SIGKILL") {
 		return fmt.Errorf("podman stop -t 5 fell back to SIGKILL: %s", string(out))
 	}
+	if elapsed > 5*time.Second {
+		return fmt.Errorf("podman stop -t 5 took %.2fs (> 5s)", elapsed.Seconds())
+	}
 	if isContainerRunning(ctx, name) {
 		return fmt.Errorf("container %s is still running after podman stop -t 5", name)
 	}
 
-	logs := readContainerLogs(name)
-	if !strings.Contains(logs, "service cage successfully stopped") {
-		return fmt.Errorf("expected 'service cage successfully stopped' after SIGTERM; logs:\n%s", logs)
+	codeOut, err := exec.CommandContext(ctx, "podman", "inspect", "-f", "{{.State.ExitCode}}", name).Output()
+	if err != nil {
+		return fmt.Errorf("inspect exit code for %s failed: %w", name, err)
+	}
+	exitCode, err := strconv.Atoi(strings.TrimSpace(string(codeOut)))
+	if err != nil {
+		return fmt.Errorf("parse ExitCode %q for %s: %w", string(codeOut), name, err)
+	}
+	if exitCode == 137 {
+		return fmt.Errorf("container %s exited with 137 (SIGKILL) after SIGTERM", name)
 	}
 
-	fmt.Printf("OK (%.2fs)\n", time.Since(start).Seconds())
+	logs := readContainerLogs(name)
+	if err := assertAllServicesStopped(logs, "SIGTERM"); err != nil {
+		return err
+	}
+
+	fmt.Printf("OK (%.2fs, rc=%d)\n", elapsed.Seconds(), exitCode)
 	return nil
 }

@@ -2,7 +2,7 @@
 
 - [x] 1.1 Update `img/modules/cage.nix` with the `surf` `bash` process-group `TERM`/`INT` forwarding wrapper.
 - [x] 1.2 Drop `-it` from `flake.nix` (`apps.default`) and `README.md` Usage example (keeping `-it` in `apps.shell`).
-- [x] 1.3 Add `testGracefulSIGINTShutdown` (in `runOrchestratedCore` after `testRuntimeLogs`) and `testGracefulSIGTERMShutdown` (in `runOrchestratedProxy` after `runProxyTests`) in `tst/main_runtime.go` and `tst/main.go`, each verifying Container exit within 5 seconds, `service cage successfully stopped` in logs, and no `SIGKILL` fallback.
+- [x] 1.3 Add `testCageWrapper` (stub `cage` probe for unexpected exit propagation, direct `SIGTERM`, and direct `SIGINT`), `testGracefulSIGINTShutdown` (exit within 5 seconds, non-`137` exit code, all eight `s6-rc` services stopped), and `testGracefulSIGTERMShutdown` (`podman stop -t 5`, `<= 5s`, no `SIGKILL` warning, non-`137` exit code, all eight `s6-rc` services stopped) in `tst/main_runtime.go` and `tst/main.go`.
 - [x] 1.4 Stage changes and run `nix develop -c just format`, `nix develop -c just check`, `nix develop -c just cit`, and a live foreground `SIGINT` test of `just run` (via `setsid`).
 
 ## 2. Update container and testing documentation
@@ -12,5 +12,5 @@
 
 ## 3. Before-archive review
 
-- [ ] 3.1 Run the before-archive review using the `review-change` skill (`built-specs` and `built-documents` reviewers) and present all findings to the project owner.
-- [ ] 3.2 Apply accepted edits from the review, re-verify with `nix develop -c just check` (and `nix develop -c just cit` if code changed), and archive. Make no review commit if nothing is accepted.
+- [x] 3.1 Run the before-archive review using the `review-change` skill (`built-specs` and `built-documents` reviewers) and present all findings to the project owner.
+- [x] 3.2 Apply accepted edits from the review, re-verify with `nix develop -c just check` (and `nix develop -c just cit` if code changed), and archive. Make no review commit if nothing is accepted.
