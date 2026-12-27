@@ -6,9 +6,9 @@ import vm from "node:vm";
 import { fileURLToPath } from "node:url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const cdpClientSource = fs.readFileSync(path.join(__dirname, "static/cdp_client.js"), "utf8");
-const cockpitSource = fs.readFileSync(path.join(__dirname, "static/cockpit.js"), "utf8");
-const cdpViewerSource = fs.readFileSync(path.join(__dirname, "static/cdp_viewer.js"), "utf8");
+const cdpClientSource = fs.readFileSync(path.join(__dirname, "../../internal/portal/static/cdp_client.js"), "utf8");
+const cockpitSource = fs.readFileSync(path.join(__dirname, "../../internal/portal/static/cockpit.js"), "utf8");
+const cdpViewerSource = fs.readFileSync(path.join(__dirname, "../../internal/portal/static/cdp_viewer.js"), "utf8");
 
 function makeClassList() {
   const set = new Set();

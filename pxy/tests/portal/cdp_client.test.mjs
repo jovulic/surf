@@ -3,7 +3,7 @@ import { createRequire } from "node:module";
 import test from "node:test";
 
 const require = createRequire(import.meta.url);
-const { normalizeUrl, createCdpClient } = require("./static/cdp_client.js");
+const { normalizeUrl, createCdpClient } = require("../../internal/portal/static/cdp_client.js");
 
 class FakeWebSocket {
   static OPEN = 1;
