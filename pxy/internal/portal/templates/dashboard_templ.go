@@ -5,10 +5,11 @@ package templates
 
 //lint:file-ignore SA4006 This context is only used if a nested component is present.
 
-import "github.com/a-h/templ"
-import templruntime "github.com/a-h/templ/runtime"
-
-import "github.com/jovulic/surf/pxy/internal/browser"
+import (
+	"github.com/a-h/templ"
+	templruntime "github.com/a-h/templ/runtime"
+	"github.com/jovulic/surf/pxy/internal/browser"
+)
 
 func DashboardPage(browsers []browser.ProfileConfig, durableProfiles []string, defaultHeadless bool) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
@@ -43,7 +44,7 @@ func DashboardPage(browsers []browser.ProfileConfig, durableProfiles []string, d
 				}()
 			}
 			ctx = templ.InitializeContext(ctx)
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<div class=\"cockpit-layout\"><!-- Sidebar: Controls & Active Sessions --><aside class=\"sidebar\"><!-- Launch Card --><div class=\"card\"><h2 class=\"card-title\"><span>New Session</span></h2><form id=\"launch-form\" hx-post=\"/portal/launch\" hx-target=\"#sessions-container\" hx-swap=\"innerHTML\" hx-on::after-request=\"cockpit.onLaunch(event)\"><div class=\"form-group\"><label for=\"sessionId\" class=\"field-title\">Session ID</label><div class=\"field-description\">Unique runtime instance identifier. Generated automatically if omitted.</div><input type=\"text\" id=\"sessionId\" name=\"session_id\" placeholder=\"session-1\" autofocus></div><div class=\"form-group\"><label for=\"profileSelect\" class=\"field-title\">Profile</label><div class=\"field-description\">Durable disk storage for cookies and logins. Ephemeral by default.</div><select id=\"profileSelect\" onchange=\"cockpit.onProfileSelectChange(this)\"><option value=\"\">Ephemeral (clean state)</option> ")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<div class=\"cockpit-layout\"><!-- Sidebar: Controls & Active Sessions --><aside class=\"sidebar\"><!-- Launch Card --><div class=\"card\"><h2 class=\"card-title\"><span>New Session</span></h2><form id=\"launch-form\" hx-post=\"/portal/launch\" hx-target=\"#sessions-container\" hx-swap=\"innerHTML\" hx-on::after-request=\"cockpit.onLaunch(event)\"><div class=\"form-group\"><label for=\"sessionId\" class=\"field-title\">Session ID</label><div class=\"field-description\">Unique runtime instance identifier. Generated automatically if omitted.</div><input type=\"text\" id=\"sessionId\" name=\"session_id\" placeholder=\"session-1\" autofocus></div><div class=\"form-group\"><label for=\"profileSelect\" class=\"field-title\">Profile</label><div class=\"field-description\">Durable disk storage for cookies and logins. Ephemeral by default.</div><select id=\"profileSelect\" onchange=\"cockpit.onProfileSelectChange(this)\"><option value=\"\">Ephemeral</option> ")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

@@ -37,7 +37,7 @@ templ DashboardPage(browsers []browser.ProfileConfig, durableProfiles []string, 
 								id="profileSelect"
 								onchange="cockpit.onProfileSelectChange(this)"
 							>
-								<option value="">Ephemeral (clean state)</option>
+								<option value="">Ephemeral</option>
 								for _, p := range durableProfiles {
 									<option value={ p }>{ p }</option>
 								}
